@@ -1,0 +1,106 @@
+import * as stylex from '@stylexjs/stylex'
+import {Check, Pin, Plus, Star} from 'lucide-react'
+import {memo, useRef, useState, useLayoutEffect} from 'react'
+import {displayOrder} from './reorder'
+import type {Editor, Flag, Project, Task} from './model'
+import {Formatted} from './Formatted'
+import {s} from './styles'
+
+type Props = {
+  vertical: boolean
+  project: Project
+  edit: (editor: Editor) => void
+  toggle: (project: Project, task: Task, flag: Flag) => void
+  rename: (project: Project, name: string) => void
+}
+
+function ProjectName({project, rename}: Pick<Props, 'project' | 'rename'>) {
+  const [editing, setEditing] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (editing) input.current?.select()
+  }, [editing])
+
+  return <h2 {...stylex.props(s.projectName)}>
+    {editing ? <input ref={input} {...stylex.props(s.rename)} autoFocus autoComplete="off"
+      aria-label="项目名称" defaultValue={project.name} onBlur={ev => {
+        const name = ev.currentTarget.value.trim()
+        setEditing(false)
+        if (name && name !== project.name) rename(project, name)
+      }} onKeyDown={ev => {
+        if (ev.nativeEvent.isComposing || ev.nativeEvent.keyCode === 229) return
+        if (ev.key === 'Escape') {
+          ev.stopPropagation()
+          ev.currentTarget.value = project.name
+          ev.currentTarget.blur()
+        } else if (ev.key === 'Enter') ev.currentTarget.blur()
+      }}/> :
+      <button data-drag="project" {...stylex.props(s.nameButton)} aria-label={'重命名项目 '+project.name}
+        title={project.name+' · 拖动排序，双击重命名'} onDoubleClick={() => setEditing(true)}
+        onClick={ev => { if (ev.detail === 0) setEditing(true) }}>{project.name}</button>}
+  </h2>
+}
+
+function TaskRow({project, task, edit, toggle}: Omit<Props, 'rename' | 'vertical'> & {task: Task}) {
+  const star = task.starred ? '取消星标' : '加星标'
+  const pin = task.pinned ? '取消置顶' : '置顶'
+  return <article data-task={task.id} data-pinned={!!task.pinned} {...stylex.props(s.task)}>
+    <button {...stylex.props(s.check)} role="checkbox" aria-checked={task.done}
+      aria-label={(task.done ? '恢复 ' : '完成 ')+task.title} onClick={() => toggle(project, task, 'done')}>
+      <span {...stylex.props(s.circle, task.done && s.checked)}>
+        {task.done && <Check size={12} strokeWidth={3.2}/>}
+      </span>
+    </button>
+    <button data-drag="task" {...stylex.props(s.content, task.done && s.completed)} aria-label={'编辑 '+task.title}
+      onClick={() => edit({kind:'task', project, task})}>
+      <span {...stylex.props(s.taskTitle)}><Formatted text={task.title} marks={task.titleMarks}/></span>
+      {task.note && <span {...stylex.props(s.note)}><Formatted text={task.note} marks={task.noteMarks}/></span>}
+    </button>
+    <div {...stylex.props(s.quick)}>
+      <button {...stylex.props(s.mini, task.starred && s.star)} aria-pressed={!!task.starred}
+        aria-label={star+' '+task.title} title={star} onClick={() => toggle(project, task, 'starred')}>
+        <Star size={15} fill={task.starred ? 'currentColor' : 'none'}/>
+      </button>
+      <button {...stylex.props(s.mini, task.pinned && s.active)} aria-pressed={!!task.pinned}
+        aria-label={pin+' '+task.title} title={pin} onClick={() => toggle(project, task, 'pinned')}>
+        <Pin size={14} fill={task.pinned ? 'currentColor' : 'none'}/>
+      </button>
+    </div>
+  </article>
+}
+
+export const Column = memo(function Column({project, edit, toggle, rename, vertical}: Props) {
+  const {name, tasks} = project
+  const done = tasks.filter(t => t.done).length
+  const ordered = displayOrder(tasks)
+  const list = useRef<HTMLDivElement>(null)
+  const previous = useRef(tasks)
+  useLayoutEffect(() => {
+    const old = new Map(previous.current.map(t => [t.id, t]))
+    const revealed = ordered.find(t => !old.has(t.id) || (t.pinned && !old.get(t.id)?.pinned))
+    if (revealed && list.current) {
+      list.current.children[ordered.indexOf(revealed)]?.scrollIntoView({block:'nearest', inline:'nearest'})
+    }
+    previous.current = tasks
+  }, [tasks])
+
+  return <section data-project={project.id} {...stylex.props(s.column,vertical && s.stackedColumn)} aria-label={name}>
+    <div data-project-head {...stylex.props(s.head)}>
+      <ProjectName project={project} rename={rename}/>
+      <button {...stylex.props(s.count)} title="编辑项目" aria-label={'编辑项目 '+name}
+        onClick={() => edit({kind:'project', project})}>
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" strokeWidth="2">
+          <circle cx="8" cy="8" r="6" stroke="currentColor" opacity=".2"/>
+          {done > 0 && <circle cx="8" cy="8" r="6" transform="rotate(-90 8 8)" pathLength="1"
+            stroke="var(--accent)" strokeLinecap="round" strokeDasharray={done/tasks.length+' 1'}/>}
+        </svg>
+        {done}/{tasks.length}
+      </button>
+    </div>
+    <div data-task-list ref={list} {...stylex.props(s.list,vertical && s.stackedList)} aria-label={name+' 的待办'}>
+      {ordered.map(task => <TaskRow key={task.id} project={project} task={task} edit={edit} toggle={toggle}/>)}
+    </div>
+    <button {...stylex.props(s.add)} aria-label={'添加待办到 '+name}
+      onClick={() => edit({kind:'task', project})}><Plus size={17}/>添加待办</button>
+  </section>
+})

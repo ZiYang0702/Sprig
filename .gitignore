@@ -1,0 +1,14 @@
+node_modules
+.npm-cache
+.build
+dist
+evidence
+.DS_Store
+__pycache__
+.audit/
+.npmrc
+decisions.tsv
+.env
+.env.*
+*.p12
+*.mobileprovision

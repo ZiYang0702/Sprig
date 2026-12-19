@@ -1,0 +1,34 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p .build
+swiftc -module-cache-path .build/cache scripts/window-check.swift -o .build/window-check
+run=$(mktemp -d "${TMPDIR:-/tmp}/sprig-XXXXXXXX")
+proof="$PWD/evidence/$(basename "$run")"
+ctl() { scripts/control "$run" "$@"; }
+trap 'ctl cleanup >/dev/null' EXIT
+ready=$(ctl launch)
+.build/window-check "${ready#ready }" "$proof/frames.json" >"$proof/window.log" || {
+    echo "Window test failed. $proof/window.log"
+    exit 1
+}
+{
+    ctl doctor
+    ctl click 新建项目
+    ctl fill 项目名称 新网站
+    ctl click 创建
+    ctl click '添加待办到 新网站'
+    ctl fill 待办内容 '准备演示材料'
+    ctl fill 备注 '周五上午和大家确认演示内容'
+    ctl select 备注 '0,4'
+    ctl click 加粗
+    ctl click 加星标
+    ctl click 置顶
+    ctl shot compact-edit
+    ctl click 保存
+    ctl inspect
+    ctl shot resized
+} >>"$proof/window.log"
+grep -q '取消置顶 准备演示材料' "$proof/window.log"
+grep -q '取消星标 准备演示材料' "$proof/window.log"
+echo "Window test passed. $proof/frames.json"

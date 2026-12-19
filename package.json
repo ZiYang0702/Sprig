@@ -1,0 +1,25 @@
+{
+  "name": "sprig-desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "package": "node scripts/build.mjs --dmg",
+    "verify:build": "node scripts/build.mjs --verify",
+    "check": "tsc --noEmit",
+    "test": "python3 scripts/journey.py"
+  },
+  "dependencies": {
+    "@babel/core": "^7.29.21",
+    "@babel/preset-typescript": "^7.29.17",
+    "@stylexjs/babel-plugin": "^0.19.2",
+    "@stylexjs/stylex": "^0.19.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3"
+  }
+}

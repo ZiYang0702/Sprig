@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from uuid import uuid4
+
+project = Path(__file__).resolve().parents[1]
+app = project / 'dist/SprigVerify.app/Contents'
+binary = app / 'MacOS/SprigVerify'
+run = Path(sys.argv[1]).resolve()
+action, *args = sys.argv[2:]
+if (not re.fullmatch(r'sprig-[a-zA-Z0-9_-]{6,}', run.name)
+        or run.parent not in {Path('/tmp').resolve(), Path(tempfile.gettempdir()).resolve()}
+        or not run.is_dir() or run.stat().st_uid != os.getuid()):
+    sys.exit('Expected private temporary directory sprig-XXXXXX')
+proof = project / 'evidence' / run.name
+proof.mkdir(exist_ok=True, parents=True)
+owner = run / 'owner.json'
+log = (proof / 'control.log').open('a')
+if not owner.exists():
+    if action != 'launch' or any(run.iterdir()):
+        sys.exit('Launch in an empty directory first')
+    run.chmod(0o700)
+    owner.write_text(json.dumps(dict(token=secrets.token_hex(), pid=0)))
+lock = owner.open('r+')
+fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+state = json.load(lock)
+
+def signature():
+    return {str(p.relative_to(app)):p.stat().st_mtime_ns for p in
+            [binary, *sorted((app/'Resources').glob('*'))]}
+
+def running():
+    if not state['pid']:
+        return False
+    proc = subprocess.run(['ps','-p',str(state['pid']),'-o','command='], capture_output=True,text=True)
+    return proc.stdout.strip() == str(binary)+' '+run.name
+
+def rpc(command, *values, timeout=8):
+    request = str(uuid4())
+    target = run/request
+    path = run/'sending'
+    path.write_text(json.dumps([state['token'],request,command,*values]))
+    path.replace(run/'command')
+    deadline = time.monotonic()+timeout
+    while time.monotonic()<deadline:
+        if target.exists():
+            data = json.loads(target.read_text())
+            target.unlink()
+            if not data['ok']:
+                raise ValueError(data['error'])
+            if data['pid'] != state['pid']:
+                raise ValueError('Wrong process')
+            return data['result']
+        time.sleep(.025)
+    raise TimeoutError(command+' timed out')
+
+def quit_owned():
+    if not running():
+        return
+    try:
+        rpc('quit',timeout=2)
+    except TimeoutError:
+        if running():
+            os.kill(state['pid'],signal.SIGTERM)
+    for _ in range(50):
+        if not running():
+            return
+        time.sleep(.05)
+    raise RuntimeError('Still running')
+
+def execute():
+    if action in ['quit','cleanup']:
+        quit_owned()
+        if action == 'cleanup':
+            for entry in run.iterdir():
+                if entry.name == 'frames' and entry.is_dir() and not entry.is_symlink():
+                    for frame in entry.glob('[0-9]' * 6 + '.png'):
+                        frame.unlink()
+                    entry.rmdir()
+                elif entry.name in {'.sprig.lock','board.json','board.json.bak','panel.png',
+                                   'command','sending','capture-error'} or re.fullmatch('[a-f0-9-]{36}', entry.name):
+                    entry.unlink()
+            owner.unlink()
+            run.rmdir()
+        return str(proof)
+    if action == 'launch':
+        if running():
+            raise RuntimeError('Already running')
+        env = dict(os.environ, SPRIG_RUN=str(run), SPRIG_TOKEN=state['token'])
+        proc = subprocess.Popen([str(binary),run.name],env=env,start_new_session=True,
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+        state.update(pid=proc.pid,build=signature())
+        lock.seek(0)
+        lock.truncate()
+        json.dump(state,lock)
+        lock.flush()
+        try:
+            info = rpc('doctor',timeout=16)
+            if not info.get('ready') or not info.get('visible'):
+                raise RuntimeError(info)
+        except Exception:
+            quit_owned()
+            raise
+        return 'ready '+str(proc.pid)
+    if not running() or state.get('build') != signature():
+        raise RuntimeError('No matching running build')
+    if action == 'doctor':
+        info = rpc(action)
+        if not info['ready'] or info['title'] != '任务' or not info['visible']:
+            raise RuntimeError(info)
+        return dict(pid=state['pid'],run=str(run),frame=info['frame'],ready=True)
+    if action == 'shot':
+        if not re.fullmatch('[a-zA-Z0-9_-]+',args[0]):
+            raise ValueError('Invalid name')
+        rpc(action)
+        return str(shutil.copyfile(run/'panel.png', proof/(args[0]+'.png')))
+    if action == 'record':
+        (run/'frames').mkdir(exist_ok=True)
+        return rpc(action)
+    if action == 'stop':
+        frames = rpc(action)
+        if frames < 2 or (run/'capture-error').exists():
+            raise RuntimeError('Frame capture failed')
+        out = proof/'panel.mp4'
+        subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-y','-framerate','10',
+            '-i',str(run/'frames/%06d.png'),'-frames:v',str(frames),'-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',
+            '-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(out)],check=True,stdout=log,stderr=log)
+        return str(out)
+    if action in ['click','dblclick','fill','key','select','scroll','inspect','show']:
+        return rpc(action,*args)
+    raise ValueError('Unknown command')
+
+try:
+    result = execute()
+    print(action,*args,result,file=log)
+    print(json.dumps(result,ensure_ascii=False) if not isinstance(result,str) else result)
+except Exception as err:
+    print(action,*args,repr(err),file=log)
+    sys.exit(f'{action} failed, see {log.name}')

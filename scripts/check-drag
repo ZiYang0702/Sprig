@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+import json
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+import traceback
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLE = {
+    "新网站": {
+        "准备演示材料": "周五上午和大家确认演示内容。",
+        "核对发布清单": "补上回滚步骤和负责人。",
+        "整理试用反馈": "按功能分组，保留原始链接。",
+    },
+    "每周简报": {"调整摘要模板": "保留来源链接，压成三条。"},
+    "个人事务": {},
+    "收件箱": {},
+}
+DEMO, RELEASE, FEEDBACK = SAMPLE["新网站"]
+SUMMARY = next(iter(SAMPLE["每周简报"]))
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def relative(rect, x, y):
+    left, top, width, height = rect
+    return left + x * width, top + y * height
+
+
+def inside(rect, point):
+    x, y, w, h = rect
+    return x <= point[0] < x + w and y <= point[1] < y + h
+
+
+def move(items, source, target, after):
+    items.remove(source)
+    items.insert(items.index(target) + int(after), source)
+
+
+class DragCheck:
+    def __init__(self, run, proof, log, mouse):
+        self.run = run
+        self.proof = proof
+        self.log = log
+        self.mouse = mouse
+        self.pid = None
+        self.recording = False
+        self.deadline = time.monotonic() + 235
+        self.layout = "horizontal"
+        self.projects = list(SAMPLE)
+        self.tasks = {name: list(tasks) for name, tasks in SAMPLE.items()}
+        self.original = None
+
+    def command(self, *args, timeout=12, cleanup=False):
+        args = list(map(str, args))
+        print(args, file=self.log, flush=True)
+        if not cleanup:
+            timeout = min(timeout, self.deadline - time.monotonic())
+            require(timeout > 0, "拖拽验证超时")
+        result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+        for output in (result.stdout, result.stderr):
+            if output:
+                print(output.rstrip(), file=self.log, flush=True)
+        result.check_returncode()
+        return result.stdout.strip()
+
+    def ctl(self, *args, **kwargs):
+        return self.command(ROOT / "scripts/control", self.run, *args, **kwargs)
+
+    def launch(self):
+        ready, self.pid = self.ctl("launch", timeout=24).split()
+        require(ready == "ready" and self.pid.isdecimal(), "验证版启动响应无效")
+        self.ctl("doctor")
+        self.command(self.mouse, self.pid, "focus")
+        self.ctl("show")
+
+    def inspect(self):
+        view = json.loads(self.ctl("inspect"))
+        require(view["visible"] and view["windowKey"], "验证窗口失去焦点")
+        return view
+
+    def make_sample(self):
+        require(not self.inspect()["projects"], "隔离看板应该从空白开始")
+        for name, tasks in SAMPLE.items():
+            self.ctl("click", "新建项目")
+            self.ctl("fill", "项目名称", name)
+            self.ctl("click", "创建")
+            for title, note in tasks.items():
+                self.ctl("click", f"添加待办到 {name}")
+                self.ctl("fill", "待办内容", title)
+                self.ctl("fill", "备注", note)
+                self.ctl("click", "保存")
+
+    def expect_state(self, step):
+        expected = [(name, self.tasks[name]) for name in self.projects]
+        end = time.monotonic() + 5
+        while True:
+            view = self.inspect()
+            board = json.loads((self.run / "board.json").read_text())
+            ui = [(p["name"], [t["title"] for t in p["tasks"]]) for p in view["projects"]]
+            disk = [(p["name"], [t["title"] for t in p["tasks"]]) for p in board["projects"]]
+            geom = view["dragGeometry"]
+            require(geom is not None, "看板缺少拖拽坐标或排列方式")
+            require(not geom["dialog"], f"{step} 意外打开了编辑窗口")
+            if ui == disk == expected and geom["layout"] == board.get("layout", "horizontal") == self.layout:
+                break
+            require(time.monotonic() < end, f"{step} 预期 {self.layout}, {expected!r}，界面 {ui!r}，文件 {disk!r}")
+            time.sleep(0.15)
+        payload = ({p["name"]: p["id"] for p in board["projects"]},
+                   {t["title"]: t for p in board["projects"] for t in p["tasks"]})
+        if self.original is None:
+            for tasks in SAMPLE.values():
+                for title, note in tasks.items():
+                    require(payload[1][title]["note"] == note, f"{title} 的初始备注错误")
+            self.original = payload
+        require(payload == self.original, f"{step} 更改了项目标识或待办内容")
+        (self.proof / f"{step}.json").write_text(json.dumps(board, ensure_ascii=False, indent=2))
+        return view
+
+    def widen(self):
+        view = self.inspect()
+        left, top, width, height = view["panelFrame"]
+        screen_left, _, _, _ = view["screenFrame"]
+        goal = min(1320, left + width - screen_left - 2)
+        require(goal >= 1180, "当前屏幕在验证窗口左侧没有足够的拉宽空间")
+        self.command(self.mouse, self.pid, "resize", left + 2, top + height / 2,
+                     left + 2 - (goal - width), top + height / 2)
+        time.sleep(0.4)
+        view = self.inspect()
+        x, _, w, _ = view["panelFrame"]
+        require(w >= 1180 and x < left and abs(x + w - (left + width)) <= 3,
+                f"左边缘拉宽失败。初始 {left, width}，实际 {x, w}")
+        self.ctl("scroll", "项目看板", "-10000,0")
+        time.sleep(0.3)
+        geom = self.inspect()["dragGeometry"]
+        projects = geom["projects"]
+        require(len(projects) == 4 and all(p["visible"][2] >= p["rect"][2] - 1 for p in projects),
+                "拉宽后四列仍未完整同屏")
+        self.layout_geometry(geom)
+
+    def layout_geometry(self, geom):
+        projects = geom["projects"]
+        along, across = (0, 1) if self.layout == "horizontal" else (1, 0)
+        require(all(b["rect"][along] >= a["rect"][along] + a["rect"][along + 2] - 1
+                    and abs(b["rect"][across] - a["rect"][across]) <= 1
+                    for a, b in zip(projects, projects[1:])), f"排列几何与 {self.layout} 不符")
+
+    def drag(self, source, target, fraction, *, screenshot=None):
+        def find(geom, reference):
+            project, *task = reference
+            node = next(p for p in geom["projects"] if p["name"] == project)
+            return next(t for t in node["tasks"] if t["title"] == task[0]) if task else node
+
+        def locate():
+            view = self.inspect()
+            geom = view["dragGeometry"]
+            origin, destination = find(geom, source), find(geom, target)
+            start, end = origin["start"], relative(destination["rect"], *fraction)
+            require(start is not None, f"找不到起拖文字 {source!r}")
+            return view, geom, origin, destination, start, end
+
+        view, geom, origin, destination, start, end = locate()
+        if self.layout == "vertical":
+            _, top, _, height = geom["board"]["visible"]
+            low, high = sorted((start[1], end[1]))
+            if low < top + 12 or high > top + height - 12:
+                delta = round((low + high) / 2 - (top + height / 2))
+                self.ctl("scroll", "项目看板", f"0,{delta}")
+                time.sleep(0.35)
+                view, geom, origin, destination, start, end = locate()
+        require(inside(origin["visible"], start) and inside(destination["visible"], end),
+                f"起拖或放置点被遮挡 {source!r}, {start!r} → {target!r}, {end!r}")
+        left, top, width, height = view["webFrame"]
+        vw, vh = geom["viewport"]
+        start = relative((left, top, width, height), start[0] / vw, start[1] / vh)
+        end = relative((left, top, width, height), end[0] / vw, end[1] / vh)
+        suffix = [self.run, screenshot] if screenshot else []
+        self.command(self.mouse, self.pid, "drag", *start, *end, *suffix, timeout=20)
+
+    def journey(self):
+        self.launch()
+        self.make_sample()
+        self.ctl("show")
+        self.command(self.mouse, self.pid, "focus")
+        self.expect_state("initial")
+        self.widen()
+        self.ctl("shot", "four-columns")
+        self.ctl("record")
+        self.recording = True
+
+        self.drag(("每周简报",), ("个人事务",), (0.75, 0.15), screenshot="lifted")
+        move(self.projects, "每周简报", "个人事务", True)
+        self.expect_state("project-right")
+        self.drag(("个人事务",), ("新网站",), (0.25, 0.15))
+        move(self.projects, "个人事务", "新网站", False)
+        self.expect_state("project-left")
+        self.drag(("新网站", FEEDBACK), ("新网站", DEMO), (0.5, 0.25))
+        move(self.tasks["新网站"], FEEDBACK, DEMO, False)
+        self.expect_state("task-up")
+        self.drag(("新网站", FEEDBACK), ("新网站", RELEASE), (0.5, 0.75))
+        move(self.tasks["新网站"], FEEDBACK, RELEASE, True)
+        self.expect_state("task-down")
+        self.drag(("新网站", DEMO), ("每周简报", SUMMARY), (0.5, 0.25))
+        self.tasks["新网站"].remove(DEMO)
+        self.tasks["每周简报"].insert(0, DEMO)
+        self.expect_state("cross-to-task")
+        self.drag(("每周简报", DEMO), ("个人事务",), (0.5, 0.5))
+        self.tasks["每周简报"].remove(DEMO)
+        self.tasks["个人事务"].append(DEMO)
+        self.expect_state("cross-to-empty")
+
+        self.ctl("click", "纵向排列")
+        self.layout = "vertical"
+        self.layout_geometry(self.expect_state("vertical")["dragGeometry"])
+        self.ctl("shot", "vertical")
+        self.drag(("新网站",), ("个人事务",), (0.5, 0.25))
+        move(self.projects, "新网站", "个人事务", False)
+        self.layout_geometry(self.expect_state("vertical-project")["dragGeometry"])
+        self.drag(("新网站", FEEDBACK), ("新网站", RELEASE), (0.5, 0.25))
+        move(self.tasks["新网站"], FEEDBACK, RELEASE, False)
+        self.expect_state("vertical-task")
+
+        self.ctl("stop", timeout=25)
+        self.recording = False
+        self.ctl("quit")
+        self.launch()
+        require("横向排列" in self.expect_state("restarted")["labels"], "重启后缺少横向排列入口")
+        self.ctl("click", "横向排列")
+        self.layout = "horizontal"
+        self.layout_geometry(self.expect_state("horizontal")["dragGeometry"])
+        for name, signature in (("four-columns.png", b"\x89PNG\r\n\x1a\n"),
+                                ("lifted.png", b"\x89PNG\r\n\x1a\n"),
+                                ("vertical.png", b"\x89PNG\r\n\x1a\n"), ("panel.mp4", b"ftyp")):
+            file = self.proof / name
+            with file.open("rb") as stream:
+                require(signature in stream.read(8) and file.stat().st_size > 24, f"证据无效 {name}")
+
+
+def interrupt(_signum, _frame):
+    raise KeyboardInterrupt
+
+
+def main():
+    signal.signal(signal.SIGTERM, interrupt)
+    run = Path(tempfile.mkdtemp(prefix="sprig-"))
+    proof = ROOT / "evidence" / run.name
+    proof.mkdir(parents=True)
+    passed = False
+    with tempfile.TemporaryDirectory(prefix="sprig-mouse-") as helper, (proof / "drag.log").open("w") as log:
+        check = DragCheck(run, proof, log, Path(helper) / "drag-check")
+        try:
+            check.command("swiftc", "-module-cache-path", ".build/cache", "scripts/drag-check.swift",
+                          "-o", check.mouse, timeout=45)
+            check.journey()
+            passed = True
+        except (Exception, KeyboardInterrupt):
+            traceback.print_exc(file=log)
+            if (run / "board.json").is_file():
+                shutil.copyfile(run / "board.json", proof / "failed-board.json")
+            if check.recording:
+                try:
+                    check.ctl("stop", timeout=25, cleanup=True)
+                except Exception:
+                    traceback.print_exc(file=log)
+        finally:
+            try:
+                if (run / "owner.json").exists():
+                    check.ctl("cleanup", timeout=10, cleanup=True)
+                else:
+                    run.rmdir()
+            except Exception:
+                traceback.print_exc(file=log)
+                passed = False
+    print(f"拖拽检查{'通过' if passed else '失败'}。{proof / 'drag.log'}")
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

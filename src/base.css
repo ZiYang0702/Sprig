@@ -1,0 +1,84 @@
+* { box-sizing:border-box }
+:root {
+  --accent:#fcb827;
+  --accent-ink:#926200;
+  --accent-wash:rgba(252,184,39,.15);
+  --secondary:#6a6a6a;
+  --hover:rgba(0,0,0,.045);
+  --glass:0 1px 3px rgba(0,0,0,.08), 0 0 0 .5px rgba(0,0,0,.07), inset 0 1px 0 rgba(255,255,255,.88);
+  color:#202020;
+  font:14px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  -webkit-font-smoothing:antialiased;
+  -webkit-user-select:none;
+  user-select:none;
+}
+body,h1,h2,p { margin:0 }
+body { overflow:hidden }
+button,input,textarea { color:inherit; font:inherit; border:0; padding:0; background:none; appearance:none }
+button {
+  cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  border-radius:8px; flex-shrink:0;
+  transition:background-color .16s, color .16s, opacity .16s, transform .16s ease-out
+}
+button:disabled { opacity:.45; cursor:default }
+button:focus-visible { outline:2px solid var(--accent-ink); outline-offset:-2px }
+button:enabled:active { transform:scale(.96) }
+article>button:nth-child(2):active,h2>button:active { transform:none }
+article+article::before {
+  content:''; position:absolute; top:0; left:36px; right:10px; height:1px;
+  background:rgba(0,0,0,.09); transform:scaleY(.75)
+}
+article:not(:hover):not(:focus-within) [aria-pressed=false] { opacity:0 }
+article [aria-checked=true]+button>span:first-child { text-decoration:line-through }
+article [aria-checked=false]:hover>span { border-color:var(--accent); background:var(--accent-wash) }
+[aria-checked=true] svg, [aria-pressed=true] svg { animation:pop .25s ease-out }
+strong { font-weight:730 }
+u { text-underline-offset:3px }
+main i { display:block; height:5px; background:#dededc; border-radius:4px }
+main i:first-of-type { width:80%; background:var(--accent) }
+main i:last-of-type { width:63% }
+input,textarea {
+  display:block; width:100%; background:rgba(255,255,255,.9); border:1px solid rgba(0,0,0,.12);
+  padding:9px 12px; border-radius:11px; line-height:1.5; resize:none; outline:none;
+  -webkit-user-select:text; user-select:text; transition:box-shadow .15s, border-color .15s
+}
+input:focus,textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-wash) }
+::selection { background:#ffe599; color:#202020 }
+::placeholder { color:#8b8b8b }
+svg { flex:none }
+dialog {
+  border:none; padding:0; border-radius:22px; color:inherit; width:min(400px,90vw);
+  max-height:calc(100vh - 22px); background:rgba(249,249,248,.96);
+  box-shadow:var(--glass), 0 20px 72px #00000026;
+  animation:appear .18s ease-out
+}
+dialog::backdrop { background:#00000021; -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px) }
+::-webkit-scrollbar { width:5px; height:5px }
+::-webkit-scrollbar-thumb { background:rgba(0,0,0,.17); border-radius:6px }
+main[data-layout="horizontal"] { scrollbar-width:none; overscroll-behavior-x:none }
+main[data-layout="horizontal"]::-webkit-scrollbar { display:none; height:0 }
+@keyframes appear { from { opacity:0; transform:translateY(5px) scale(.985) } }
+@keyframes pop { from { transform:scale(.7) } 60% { transform:scale(1.12) } }
+@media (max-height:430px) {
+  dialog textarea { height:58px }
+  dialog [aria-label="格式预览"] { max-height:40px }
+  main>[aria-hidden=true] { display:none }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important }
+}
+main[data-layout] { --column-min:254px }
+main [data-project-head],main [data-drag] { cursor:grab; -webkit-user-drag:none }
+main[data-sorting],main[data-sorting] * { cursor:grabbing }
+main [data-lifted] { opacity:.36 }
+main section[data-drop] { outline:2px solid var(--accent); outline-offset:-2px }
+.sort-line,.sort-preview {
+  position:fixed; top:0; left:0; pointer-events:none; z-index:10;
+  border-radius:4px; background:var(--accent)
+}
+.sort-preview {
+  z-index:11; padding:10px 15px; max-width:min(290px,75vw); overflow:hidden;
+  white-space:nowrap; text-overflow:ellipsis; font-weight:550;
+  border-radius:13px; background:rgba(255,255,253,.96);
+  box-shadow:0 5px 22px #0002, 0 0 0 1px #0001
+}
