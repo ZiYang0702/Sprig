@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Exercise Sparkle automatic download, install and relaunch on an isolated local feed."""
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+import os, platform, plistlib, shutil, subprocess, tempfile, time, uuid
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+(root/"evidence").mkdir(exist_ok=True)
+proof = Path(tempfile.mkdtemp(prefix="update-", dir=root/"evidence"))
+log = (proof/"update.log").open("w")
+def run(*cmd):
+    return subprocess.check_output(cmd, text=True, stderr=log).strip()
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args):
+        super().__init__(*args, directory=str(proof/"feed"))
+    def log_message(self, fmt, *args):
+        print(fmt % args, file=log, flush=True)
+
+def verify(server):
+    ident = 'local.sprig.updatecheck.' + uuid.uuid4().hex
+    base = 'http://127.0.0.1:%d/' % server.server_port
+    feed = proof/'feed'
+    feed.mkdir()
+    source = root/'dist/任务.app/Contents'
+    info = plistlib.loads((source/'Info.plist').read_bytes())
+    fw = source/'Frameworks'
+    tool = next(Path('.build').glob('sparkle-*/bin/sign_update'))
+    # This test key never goes into the login Keychain or a production build.
+    with tempfile.TemporaryDirectory() as tmp:
+        key = Path(tmp)/'key'
+        public = run('node','-e',"""
+          const {publicKey,privateKey}=require('node:crypto').generateKeyPairSync('ed25519')
+          require('node:fs').writeFileSync(process.argv[1],privateKey.export({format:'der',type:'pkcs8'}).subarray(-32).toString('base64'),{mode:0o600})
+          console.log(publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('base64'))
+        """,key)
+        info.update(CFBundleIdentifier=ident, CFBundleName='UpdateCheck', CFBundleDisplayName='UpdateCheck',
+                    CFBundleExecutable='UpdateCheck', SUFeedURL=base+'appcast.xml', SUPublicEDKey=public)
+        run('swiftc','-target',platform.machine()+'-apple-macosx14.0','-module-cache-path','.build/cache','-F',fw,'-framework','Sparkle',
+            '-Xlinker','-rpath','-Xlinker','@executable_path/../Frameworks',
+            'scripts/update-check.swift','native/SprigUpdates.swift','native/SprigPanel.swift','-o',proof/'driver')
+        for version, parent in [('1',proof),('2',proof/'volume')]:
+            app = parent/'UpdateCheck.app'
+            contents = app/'Contents'
+            (contents/'MacOS').mkdir(parents=True)
+            shutil.copy2(proof/'driver',contents/'MacOS/UpdateCheck')
+            run('ditto',fw,contents/'Frameworks')
+            info.update(CFBundleVersion=version,CFBundleShortVersionString=version+'.0')
+            (contents/'Info.plist').write_bytes(plistlib.dumps(info))
+            run('codesign','-s','-',app)
+        dmg = feed/'Test.dmg'
+        run('hdiutil','create','-quiet','-format','UDZO','-fs','HFS+','-volname','UpdateCheck',
+            '-srcfolder',proof/'volume',dmg)
+        sig = run(tool,'--ed-key-file',key,'-p',dmg)
+        xml = feed/'appcast.xml'
+        xml.write_text(f'''<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+<channel><title>UpdateCheck</title><sparkle:bundleIdentifier>{ident}</sparkle:bundleIdentifier><item>
+<title>UpdateCheck 2</title><sparkle:version>2</sparkle:version><sparkle:shortVersionString>2.0</sparkle:shortVersionString>
+<enclosure url="{base}Test.dmg" type="application/octet-stream" length="{dmg.stat().st_size}" sparkle:edSignature="{sig}"/>
+</item></channel></rss>''')
+        run(tool,'--ed-key-file',key,xml)
+    Thread(target=server.serve_forever,daemon=True).start()
+    run('open','-gn',proof/'UpdateCheck.app')
+    for _ in range(100):
+        if (proof/'run-2').exists():
+            break
+        time.sleep(1)
+    assert (proof/'run-1').read_text() == 'false'
+    assert (proof/'run-2').read_text() == 'true', 'No silent relaunch'
+    installed = proof/'UpdateCheck.app/Contents/Info.plist'
+    assert plistlib.loads(installed.read_bytes())['CFBundleVersion']=='2'
+    run('codesign','--verify','--deep','--strict',proof/'UpdateCheck.app')
+
+try:
+    with ThreadingHTTPServer(('127.0.0.1',0), Handler) as server:
+        verify(server)
+except Exception:
+    import traceback
+    traceback.print_exc(file=log)
+    raise SystemExit(f'Update check failed. {log.name}')
+print(f'Signed automatic update and silent relaunch passed. {proof}')

@@ -13,40 +13,31 @@ final class SprigPanel: NSPanel, NSWindowDelegate {
         super.init(contentRect: initial, styleMask: [.borderless, .resizable], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         title = "任务"
+        // Match WebKit's backing tiles to the light board, including during live resize.
+        appearance = NSAppearance(named: .aqua)
         minSize = NSSize(width: 420, height: 340)
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
+        animationBehavior = .none
         hidesOnDeactivate = false
         isFloatingPanel = true
         level = .floating
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         self.webView = webView
-        webView.underPageBackgroundColor = .clear
-        if webView.responds(to: NSSelectorFromString("setDrawsBackground:")) {
-            webView.setValue(false, forKey: "drawsBackground")
-        }
+        let surface = NSColor(srgbRed: 248 / 255, green: 248 / 255, blue: 247 / 255, alpha: 1)
+        let content = NSView(frame: initial)
+        content.wantsLayer = true
+        content.layer?.backgroundColor = surface.cgColor
+        content.layer?.cornerRadius = 22
+        content.layer?.cornerCurve = .continuous
+        content.layer?.masksToBounds = true
+        webView.underPageBackgroundColor = surface
         webView.frame = initial
         webView.autoresizingMask = [.width, .height]
-        let radius: CGFloat = 22
-        if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView(frame: initial)
-            glass.cornerRadius = radius
-            glass.style = .regular
-            glass.contentView = webView
-            contentView = glass
-        } else {
-            let blur = NSVisualEffectView(frame: initial)
-            blur.material = .popover
-            blur.blendingMode = .behindWindow
-            blur.state = .active
-            blur.addSubview(webView)
-            contentView = blur
-        }
-        contentView?.wantsLayer = true
-        contentView?.layer?.cornerRadius = radius
-        contentView?.layer?.cornerCurve = .continuous
-        contentView?.layer?.masksToBounds = true
+        content.addSubview(webView)
+        contentView = content
+        initialFirstResponder = webView
         delegate = self
     }
 
@@ -83,6 +74,7 @@ final class SprigPanel: NSPanel, NSWindowDelegate {
         let rect = NSRect(x: min(max(left, bounds.minX), bounds.maxX - width),
                           y: min(max(bottom, bounds.minY), bounds.maxY - height),
                           width: width, height: height)
+        guard rect != frame else { return }
         adjustingFrame = true
         setFrame(rect, display: true)
         adjustingFrame = false

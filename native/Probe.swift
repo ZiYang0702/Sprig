@@ -3,9 +3,9 @@ import AppKit
 import WebKit
 
 @MainActor
-func startProbe(_ web: WKWebView, _ window: NSWindow) {
+func startProbe(_ web: WKWebView, _ window: NSWindow, showPanel: @escaping () -> Void) {
     NSLog("Probe started")
-    let probe = PanelProbe(web, window)
+    let probe = PanelProbe(web, window, showPanel: showPanel)
     Timer.scheduledTimer(withTimeInterval: 0.032, repeats: true) { _ in
         Task { @MainActor in await probe.poll() }
     }
@@ -15,6 +15,7 @@ func startProbe(_ web: WKWebView, _ window: NSWindow) {
 private final class PanelProbe {
     let web: WKWebView
     let window: NSWindow
+    let showPanel: () -> Void
     let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SPRIG_RUN"]!)
     let session = ProcessInfo.processInfo.environment["SPRIG_TOKEN"]!
     var pending = false
@@ -23,9 +24,10 @@ private final class PanelProbe {
     var frame = 0
     var lastFrame = 0.0
 
-    init(_ web: WKWebView, _ window: NSWindow) {
+    init(_ web: WKWebView, _ window: NSWindow, showPanel: @escaping () -> Void) {
         self.web = web
         self.window = window
+        self.showPanel = showPanel
     }
 
     func poll() async {
@@ -98,8 +100,7 @@ private final class PanelProbe {
             try await snapshot("panel.png")
             return true
         case "show":
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            showPanel()
             return true
         default: break
         }

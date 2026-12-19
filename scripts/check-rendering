@@ -1,0 +1,22 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p .build
+swiftc -O -parse-as-library -module-cache-path .build/cache -target "$(uname -m)-apple-macosx14.0" scripts/capture-panel.swift -o .build/capture-panel
+swiftc -module-cache-path .build/cache scripts/window-check.swift -o .build/window-check
+run=$(mktemp -d "${TMPDIR:-/tmp}/sprig-XXXXXXXX")
+proof="$PWD/evidence/$(basename "$run")"
+ctl() { scripts/control "$run" "$@"; }
+trap 'ctl cleanup >/dev/null' EXIT
+ready=$(ctl launch)
+ctl click 新建项目 >/dev/null
+ctl fill 项目名称 示例 >/dev/null
+ctl click 创建 >/dev/null
+ctl show >/dev/null
+.build/capture-panel "${ready#ready }" "$proof" > "$proof/pixels.log" 2>&1 &
+worker=$!
+sleep 0.6
+.build/window-check "${ready#ready }" "$proof/frames.json" >"$proof/window.log" 2>&1 || status=1
+wait "$worker"
+cat "$proof/pixels.log"
+exit "${status:-0}"

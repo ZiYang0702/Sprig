@@ -24,18 +24,20 @@ func run(_ pid: pid_t, log: URL) throws {
         }
         throw CheckFailed("Panel is not on screen")
     }
-    func drag(from point: CGPoint, by delta: CGVector) throws {
+    func drag(from point: CGPoint, by delta: CGVector,
+              steps: [CGFloat] = (1...14).map { CGFloat($0) / 14 }, interval: TimeInterval = 0.025) throws {
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
               try rect().contains(point) else { throw CheckFailed("Verification panel lost focus") }
         func post(_ type: CGEventType, _ step: CGFloat) {
             let position = CGPoint(x:point.x + delta.dx * step, y:point.y + delta.dy * step)
             CGEvent(mouseEventSource:nil,mouseType:type,mouseCursorPosition:position,mouseButton:.left)?.post(tap:.cghidEventTap)
-            Thread.sleep(forTimeInterval:0.025)
+            Thread.sleep(forTimeInterval:interval)
         }
         post(.mouseMoved, 0)
         Thread.sleep(forTimeInterval:0.18)
         post(.leftMouseDown, 0)
-        for n in 1...14 { post(.leftMouseDragged, CGFloat(n)/14) }
+        Thread.sleep(forTimeInterval:0.05)
+        for step in steps { post(.leftMouseDragged, step) }
         post(.leftMouseUp, 1)
         Thread.sleep(forTimeInterval:0.35)
     }
@@ -67,7 +69,13 @@ func run(_ pid: pid_t, log: URL) throws {
     guard enlarged.width > short.width+100, enlarged.height > short.height+55 else {
         throw CheckFailed("Corner did not enlarge the panel")
     }
-    try drag(from:CGPoint(x:enlarged.maxX-7,y:enlarged.maxY-7), by:CGVector(dx:-480,dy:-260))
+    try drag(from:CGPoint(x:enlarged.minX+2,y:enlarged.midY), by:CGVector(dx:-90,dy:0),
+             steps:[0.28, 0.9, 0.12, 1.25, 0.4, 1, 1, 1], interval:0.012)
+    let reversed = try capture("rapidResize")
+    guard reversed.width > enlarged.width+55 else {
+        throw CheckFailed("Left edge lost the final position after quick direction changes")
+    }
+    try drag(from:CGPoint(x:reversed.maxX-7,y:reversed.maxY-7), by:CGVector(dx:-480,dy:-260))
     let compact = try capture("compact")
     guard compact.width == 420, compact.height == 340 else {
         throw CheckFailed("Unexpected minimum window size")

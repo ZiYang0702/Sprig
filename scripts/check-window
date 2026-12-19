@@ -26,9 +26,15 @@ ready=$(ctl launch)
     ctl click 置顶
     ctl shot compact-edit
     ctl click 保存
+    ctl click 收起
+    ctl inspect
+    ctl show
+    ctl doctor
     ctl inspect
     ctl shot resized
 } >>"$proof/window.log"
+grep -q '"visible": false' "$proof/window.log"
 grep -q '取消置顶 准备演示材料' "$proof/window.log"
 grep -q '取消星标 准备演示材料' "$proof/window.log"
+[ "$(grep -c 'Bridge load' "$proof/control.log")" -eq 1 ]
 echo "Window test passed. $proof/frames.json"

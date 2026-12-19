@@ -1,6 +1,6 @@
 # 任务
 
-住在 Mac 菜单栏里的轻量任务看板。按 **Shift + Z** 随时唤出，在项目之间拖动待办，给重点加星，完成后划掉。数据保存在本机，无需账号或网络。
+住在 Mac 菜单栏里的轻量任务看板。按 **Shift + Z** 随时唤出，在项目之间拖动待办，给重点加星，完成后划掉。任务数据保存在本机，离线也能使用。
 
 [![下载 Mac 版任务（DMG）](docs/download.svg)](https://github.com/ZiYang0702/Sprig/releases/latest/download/Sprig.dmg)
 
@@ -14,6 +14,14 @@ macOS 14 及以上 · Apple 芯片和 Intel 通用 · [发行说明与校验文�
 2. 将「任务」拖到 Applications 文件夹，然后从「应用程序」里打开。启动后在菜单栏找「任务」。
 
 此版本采用本地临时签名，未经 Apple 公证。如果系统提示无法验证开发者，请先核对下载来源和发布页中的 SHA-256。确认可信后，可按 [Apple 的说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」选择「仍要打开」。
+
+## 自动更新
+
+**从 1.1 升级**需要手动下载安装一次。先退出旧版，再将新版拖进「应用程序」并选择替换。原有项目、任务和设置都会保留。
+
+从 1.2 开始，应用默认每四小时通过 GitHub Releases 检查更新。新版会在后台下载，经过签名校验后，等面板连续收起 30 秒且没有正在编辑的内容时自动安装。更新后应用会在后台重新启动。若一直在编辑，下次退出时也可完成安装。需要系统授权时，按 macOS 提示操作。
+
+右键菜单栏「任务」可选择「检查更新…」，也可以取消勾选「自动更新」。更新检查无需上传任务内容。
 
 ## 记下工作
 
@@ -30,7 +38,7 @@ macOS 14 及以上 · Apple 芯片和 Intel 通用 · [发行说明与校验文�
 
 - 点击菜单栏「任务」或按 Shift + Z 切换面板。菜单栏空间不足时，先点双箭头展开隐藏的项目。这个组合会占用大写 Z。需要打字时，右键菜单栏「任务」选择「关闭 Shift+Z」。同一菜单可以恢复快捷键或退出程序。
 - 点图钉让面板在切换应用时保持可见。点减号收起。编辑时按 Esc 取消本次编辑。
-- 面板收起一分钟后释放无编辑框的页面。下次显示时重新加载，并尝试恢复滚动位置。已打开的编辑框留在内存里。退出前保存草稿。
+- 面板收起后保留已加载的看板和编辑状态。退出前请保存草稿。
 
 ## 排列项目和待办
 
@@ -58,9 +66,13 @@ npm run package
 npm run verify:build
 npm test
 scripts/check-window
+scripts/check-rendering
 scripts/check-drag
+scripts/check-update
 ```
 
-`npm run build` 生成本机架构的 `dist/任务.app`。`npm run package` 生成通用安装包 `dist/Sprig.dmg`。
+`npm run build` 生成本机架构的 `dist/任务.app`。`npm run package` 生成通用安装包 `dist/Sprig.dmg`。首次正式构建会下载并校验 [Sparkle](https://sparkle-project.org/) 框架。验证版不连接更新服务。`scripts/check-update` 使用独立应用标识、临时签名密钥和本机服务器测试完整升级。
 
-查看 [验证技能](.cursor/skills/verify-sprig/SKILL.md) 与 [功能地图](.cursor/skills/verify-sprig/features/README.md)。验证版由脚本启动，只在临时目录创建示例数据。窗口与拖拽测试会操作系统鼠标，请单独运行。验证证据放在 evidence 下。
+维护者请参阅[发布步骤](docs/release.md)。
+
+查看 [验证技能](.cursor/skills/verify-sprig/SKILL.md) 与 [功能地图](.cursor/skills/verify-sprig/features/README.md)。验证版由脚本启动，只在临时目录创建示例数据。窗口与拖拽测试会操作系统鼠标，请单独运行。截帧检查需要 macOS 屏幕录制权限。验证证据放在 evidence 下。

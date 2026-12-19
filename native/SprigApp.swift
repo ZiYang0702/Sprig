@@ -12,10 +12,11 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
     private var pageURL: URL?
     private var store: BoardStore?
     private var pinned = false
-    private var releaseTimer: Timer?
-    private var scrollPositions: [[Double]] = []
+    private var needsBoardReload = true
     #if VERIFY
     private var probeStarted = false
+    #else
+    private let updates = SprigUpdates()
     #endif
 
     static func main() {
@@ -49,6 +50,14 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
 
         installEditingMenu()
         installStatusItem()
+        let window = makePanel()
+        panel = window
+        #if !VERIFY
+        if updates.start(panel: window) {
+            if let webView = window.webView { loadBoard(in: webView) }
+            return
+        }
+        #endif
         DispatchQueue.main.async { self.showPanel() }
     }
 
@@ -58,9 +67,10 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if let pageURL {
-            webView.loadFileURL(pageURL, allowingReadAccessTo: pageURL.deletingLastPathComponent())
-        }
+        guard let panel, panel.webView === webView else { return }
+        panel.isEditing = false
+        needsBoardReload = true
+        if panel.isVisible { loadBoard(in: webView) }
     }
 
     func applicationDidResignActive(_ notification: Notification) {
@@ -90,7 +100,7 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
         #endif
     }
 
-    private func makePanel(pageURL: URL) -> SprigPanel {
+    private func makePanel() -> SprigPanel {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -99,46 +109,32 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
 
-        let panel = SprigPanel(webView: webView)
+        return SprigPanel(webView: webView)
+    }
+
+    private func loadBoard(in webView: WKWebView) {
+        guard let pageURL else { return }
+        needsBoardReload = false
         webView.loadFileURL(pageURL, allowingReadAccessTo: pageURL.deletingLastPathComponent())
-        return panel
     }
 
     private func hidePanel() {
         guard let panel, panel.isVisible else { return }
         panel.orderOut(nil)
         #if !VERIFY
-        releaseTimer?.invalidate()
-        releaseTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { [weak self] _ in
-            Task { @MainActor in self?.releaseHiddenBoard() }
-        }
+        updates.visibilityChanged()
         #endif
     }
 
-    private func releaseHiddenBoard() {
-        guard let panel, !panel.isVisible, let web = panel.webView else { return }
-        let script = """
-        document.querySelector('dialog[open], [role=alert], input:focus, textarea:focus') ? null :
-          Array.from(document.querySelectorAll('main, section > div[aria-label]'), el=>[el.scrollLeft,el.scrollTop])
-        """
-        web.evaluateJavaScript(script) { [weak self, weak panel] value, _ in
-            guard let self, let panel, self.panel === panel, !panel.isVisible,
-                  let positions = value as? [[Double]] else { return }
-            self.scrollPositions = positions
-            panel.contentView = nil
-            panel.close()
-            self.panel = nil
-        }
-    }
-
     private func showPanel() {
-        releaseTimer?.invalidate()
-        if panel == nil, let pageURL { panel = makePanel(pageURL: pageURL) }
         guard let panel else { return }
         panel.restorePlacement()
+        if needsBoardReload, let webView = panel.webView { loadBoard(in: webView) }
         panel.makeKeyAndOrderFront(nil)
+        #if !VERIFY
+        updates.visibilityChanged()
+        #endif
         NSApp.activate(ignoringOtherApps: true)
-        panel.makeFirstResponder(panel.webView)
     }
 
     private func togglePanel() {
@@ -191,6 +187,7 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
             let disabled = preferences.bool(forKey: "hotKeyDisabled")
             menu.addItem(withTitle: disabled ? "启用 Shift+Z" : "关闭 Shift+Z",
                          action: #selector(toggleHotKey), keyEquivalent: "").target = self
+            updates.addItems(to: menu)
             #endif
             menu.addItem(withTitle: "退出任务", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "").target = NSApp
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.minY), in: button)
@@ -299,20 +296,12 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
                 replyHandler(true, nil)
             case "ready":
                 replyHandler(true, nil)
-                if !scrollPositions.isEmpty, let web = message.webView,
-                   let data = try? JSONEncoder().encode(scrollPositions) {
-                    let json = String(decoding:data, as:UTF8.self)
-                    web.evaluateJavaScript("""
-                    document.querySelectorAll('main, section > div[aria-label]').forEach((el,i)=>{
-                        const pair = \(json)[i]; if (pair) el.scrollTo(...pair)
-                    })
-                    """)
-                    scrollPositions = []
-                }
                 #if VERIFY
                 if !probeStarted, let webView = message.webView, let panel {
                     probeStarted = true
-                    DispatchQueue.main.async { startProbe(webView, panel) }
+                    DispatchQueue.main.async { [weak self] in
+                        startProbe(webView, panel) { [weak self] in self?.showPanel() }
+                    }
                 }
                 #endif
             default:

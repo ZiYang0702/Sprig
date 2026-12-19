@@ -33,7 +33,7 @@ ctl launch
 ctl doctor
 ```
 
-出现 `ready PID` 代表 React 已渲染出主面板，验证驱动能读到窗口。验证构建使用同一套 AppKit、WebKit、React、StyleX 和文件保存代码。每次使用独立 RUN，验证版不注册全局键，不因失焦隐藏，不启用空闲释放。不要用它证明正式版的全局行为。并发实例可以隔离数据，请错开录制时间以免窗口抢焦点。
+出现 `ready PID` 代表 React 已渲染出主面板，验证驱动能读到窗口。验证构建使用同一套 AppKit、WebKit、React、StyleX 和文件保存代码。每次使用独立 RUN。全局键和失焦收起需要在正式版验证。并发实例可以隔离数据，请错开录制时间以免窗口抢焦点。
 
 ## Doctor
 
