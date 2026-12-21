@@ -169,10 +169,9 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem = item
         guard let button = item.button else { return }
-        let avatar = (NSImage(named: "Sprig") ?? NSApp.applicationIconImage)?.copy() as? NSImage
-        avatar?.size = NSSize(width: 22, height: 22)
-        avatar?.isTemplate = false
-        button.image = avatar
+        let icon = NSImage(named: "StatusCatTemplate")
+        icon?.isTemplate = true
+        button.image = icon
         button.imagePosition = .imageOnly
         button.setAccessibilityLabel("任务")
         button.target = self

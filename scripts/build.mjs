@@ -39,6 +39,7 @@ if (!rules.length) throw Error('No StyleX output')
 writeFileSync(resources + '/app.css', stylex.processStylexRules(rules))
 copyFileSync('src/index.html',resources + '/index.html')
 copyFileSync('src/base.css',resources + '/base.css')
+copyFileSync('assets/StatusCatTemplate.svg',resources + '/StatusCatTemplate.svg')
 const notices = ['react', 'react-dom', 'scheduler', 'lucide-react'].map(pkg =>
   pkg + '\n' + readFileSync('node_modules/' + pkg + '/LICENSE', 'utf8'))
 if (!verify) notices.push('Sparkle\n' + readFileSync(sparkle+'/LICENSE','utf8'))
