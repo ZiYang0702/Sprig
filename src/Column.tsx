@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
 import {Check, Pin, Plus, Star} from 'lucide-react'
 import {memo, useRef, useState, useLayoutEffect} from 'react'
-import {displayOrder} from './reorder'
+import {displayOrder, taskGroup} from './reorder'
 import type {Editor, Flag, Project, Task} from './model'
 import {Formatted} from './Formatted'
 import {s} from './styles'
@@ -44,7 +44,8 @@ function ProjectName({project, rename}: Pick<Props, 'project' | 'rename'>) {
 function TaskRow({project, task, edit, toggle}: Omit<Props, 'rename' | 'vertical'> & {task: Task}) {
   const star = task.starred ? '取消星标' : '加星标'
   const pin = task.pinned ? '取消置顶' : '置顶'
-  return <article data-task={task.id} data-pinned={!!task.pinned} {...stylex.props(s.task)}>
+  const completedOn = task.done ? task.completedOn : undefined
+  return <article data-task={task.id} data-task-group={taskGroup(task)} {...stylex.props(s.task)}>
     <button {...stylex.props(s.check)} role="checkbox" aria-checked={task.done}
       aria-label={(task.done ? '恢复 ' : '完成 ')+task.title} onClick={() => toggle(project, task, 'done')}>
       <span {...stylex.props(s.circle, task.done && s.checked)}>
@@ -53,10 +54,10 @@ function TaskRow({project, task, edit, toggle}: Omit<Props, 'rename' | 'vertical
     </button>
     <button data-drag="task" {...stylex.props(s.content)} aria-label={'编辑 '+task.title}
       onClick={() => edit({kind:'task', project, task})}>
-      <span {...stylex.props(s.taskTitle)}><Formatted text={task.title} marks={task.titleMarks}/></span>
+      <span {...stylex.props(s.taskTitle, !!completedOn && s.datedTitle)}><Formatted text={task.title} marks={task.titleMarks}/></span>
       {task.note && <span {...stylex.props(s.note)}><Formatted text={task.note} marks={task.noteMarks}/></span>}
     </button>
-    <div {...stylex.props(s.quick)}>
+    <div {...stylex.props(s.quick, !!completedOn && s.datedQuick)}>
       <button {...stylex.props(s.mini, task.starred && s.star)} aria-pressed={!!task.starred}
         aria-label={star+' '+task.title} title={star} onClick={() => toggle(project, task, 'starred')}>
         <Star size={15} fill={task.starred ? 'currentColor' : 'none'}/>
@@ -66,6 +67,9 @@ function TaskRow({project, task, edit, toggle}: Omit<Props, 'rename' | 'vertical
         <Pin size={14} fill={task.pinned ? 'currentColor' : 'none'}/>
       </button>
     </div>
+    {completedOn && <time dateTime={completedOn} title={completedOn} {...stylex.props(s.numbers, s.completionDate)}>
+      {Number(completedOn.slice(5, 7))}/{Number(completedOn.slice(8, 10))}
+    </time>}
   </article>
 }
 
@@ -77,7 +81,10 @@ export const Column = memo(function Column({project, edit, toggle, rename, verti
   const previous = useRef(tasks)
   useLayoutEffect(() => {
     const old = new Map(previous.current.map(t => [t.id, t]))
-    const revealed = ordered.find(t => !old.has(t.id) || (t.pinned && !old.get(t.id)?.pinned))
+    const revealed = ordered.find(t => {
+      const prior = old.get(t.id)
+      return !prior || (t.pinned && !prior.pinned) || (!t.done && prior.done)
+    })
     if (revealed && list.current) {
       list.current.children[ordered.indexOf(revealed)]?.scrollIntoView({block:'nearest', inline:'nearest'})
     }
@@ -87,7 +94,7 @@ export const Column = memo(function Column({project, edit, toggle, rename, verti
   return <section data-project={project.id} {...stylex.props(s.column,vertical && s.stackedColumn)} aria-label={name}>
     <div data-project-head {...stylex.props(s.head)}>
       <ProjectName project={project} rename={rename}/>
-      <button {...stylex.props(s.count)} title="编辑项目" aria-label={'编辑项目 '+name}
+      <button {...stylex.props(s.numbers, s.count)} title="编辑项目" aria-label={'编辑项目 '+name}
         onClick={() => edit({kind:'project', project})}>
         <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" strokeWidth="2">
           <circle cx="8" cy="8" r="6" stroke="currentColor" opacity=".2"/>

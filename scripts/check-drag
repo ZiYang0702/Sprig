@@ -55,7 +55,7 @@ class DragCheck:
         self.deadline = time.monotonic() + 235
         self.layout = "horizontal"
         self.projects = list(SAMPLE)
-        self.tasks = {name: list(tasks) for name, tasks in SAMPLE.items()}
+        self.tasks = {name: list(reversed(tasks)) for name, tasks in SAMPLE.items()}
         self.original = None
 
     def command(self, *args, timeout=12, cleanup=False):
@@ -201,8 +201,8 @@ class DragCheck:
         self.drag(("个人事务",), ("新网站",), (0.25, 0.15))
         move(self.projects, "个人事务", "新网站", False)
         self.expect_state("project-left")
-        self.drag(("新网站", FEEDBACK), ("新网站", DEMO), (0.5, 0.25))
-        move(self.tasks["新网站"], FEEDBACK, DEMO, False)
+        self.drag(("新网站", DEMO), ("新网站", RELEASE), (0.5, 0.25))
+        move(self.tasks["新网站"], DEMO, RELEASE, False)
         self.expect_state("task-up")
         self.drag(("新网站", FEEDBACK), ("新网站", RELEASE), (0.5, 0.75))
         move(self.tasks["新网站"], FEEDBACK, RELEASE, True)

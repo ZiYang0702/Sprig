@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {Minus, Pin, Plus, Check, Columns2, Rows2} from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import {beginDrag} from './drag'
-import {reorder} from './reorder'
+import {reorder, toggleTask} from './reorder'
 import {Column} from './Column'
 import {EditDialog} from './Editor'
 import {s} from './styles'
@@ -68,7 +68,7 @@ function BoardView({board:initial, pinned:fixed}: Settings) {
   }
   function toggle(project: Project, task: Task, flag: Flag) {
     save({...board, projects:projects.map(p => p.id !== project.id ? p :
-      {...p, tasks:p.tasks.map(t => t.id === task.id ? {...t, [flag]:!t[flag]} : t)})})
+      {...p, tasks:toggleTask(p.tasks, task.id, flag)})})
   }
   async function pin() {
     try {

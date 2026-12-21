@@ -1,5 +1,5 @@
 import type {PointerEvent as ReactPointerEvent} from 'react'
-import type {Move} from './reorder'
+import {compareTaskGroups, type Move} from './reorder'
 
 type Point = {x: number; y: number}
 
@@ -64,12 +64,14 @@ function placement(board: HTMLElement, source: HTMLElement, point: Point, line: 
   }) ?? columns[columns.length - 1]
   const list = target.querySelector<HTMLElement>('[data-task-list]')!
   if (scrolling && horizontal) moved = autoScroll(list, point, false) || moved
-  const rows = Array.from(list.querySelectorAll<HTMLElement>('article'))
-  const peers = rows.filter(row => row !== source && row.dataset.pinned === source.dataset.pinned)
-  const slot = slotAt(peers, point, false)
+  const group = source.dataset.taskGroup!
+  const rows = Array.from(list.querySelectorAll<HTMLElement>('article[data-task-group]')).filter(row => row !== source)
+  const peers = rows.filter(row => row.dataset.taskGroup === group)
+  const peerSlot = slotAt(peers, point, false)
   const rect = list.getBoundingClientRect()
-  const y = peers[slot]?.getBoundingClientRect().top ?? peers[slot - 1]?.getBoundingClientRect().bottom ??
-    (source.dataset.pinned === 'true' ? rect.top : rect.bottom)
+  const nextGroup = rows.find(row => compareTaskGroups(group, row.dataset.taskGroup!) < 0)
+  const y = (peers[peerSlot] ?? nextGroup)?.getBoundingClientRect().top ??
+    (peers[peerSlot - 1] ?? rows.at(-1))?.getBoundingClientRect().bottom ?? rect.top
   const top = Math.max(bounds.top + 2, rect.top)
   const bottom = Math.min(bounds.bottom - 2, rect.bottom)
   const x = Math.max(bounds.left + 6, rect.left + 13)
@@ -77,7 +79,7 @@ function placement(board: HTMLElement, source: HTMLElement, point: Point, line: 
   line.hidden = bottom < top || end <= x
   drawLine(line, x, Math.max(top, Math.min(bottom, y)) - 1, end - x, 3)
   return {
-    move:{kind:'task', projectId, taskId:source.dataset.task, destinationId:target.dataset.project!, slot} as const,
+    move:{kind:'task', projectId, taskId:source.dataset.task, destinationId:target.dataset.project!, slot:peerSlot} as const,
     target, moved
   }
 }

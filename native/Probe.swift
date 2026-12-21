@@ -131,7 +131,16 @@ private final class PanelProbe {
                   runs.push({text:node.data,bold:Number(css.fontWeight)>=700,
                     underline:decorations.includes('underline'),strike:decorations.includes('line-through')});
                 }
-                return {title:button.getAttribute('aria-label').slice(3),runs};
+                const time = button.parentElement.querySelector('time[datetime]');
+                const rect = time?.getBoundingClientRect();
+                const actions = time?.previousElementSibling.getBoundingClientRect();
+                const count = section.querySelector('[data-project-head] button[title="编辑项目"]');
+                const date = time ? {value:time.dateTime,label:time.textContent.trim(),
+                  fits:rect.width>0 && button.getBoundingClientRect().right<=actions.left && actions.right<=rect.left,
+                  aligned:Math.abs(rect.right - (count.getBoundingClientRect().right - parseFloat(getComputedStyle(count).paddingRight))) < 1,
+                  matchesCount:['color','fontSize','fontVariantNumeric'].every(key=>getComputedStyle(time)[key]===getComputedStyle(count)[key])} : null;
+                return {title:button.getAttribute('aria-label').slice(3),runs,date,
+                  opacity:Number(getComputedStyle(button).opacity)};
               })
             }));
             const geometry = el => {

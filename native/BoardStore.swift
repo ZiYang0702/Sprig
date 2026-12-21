@@ -15,6 +15,7 @@ struct Board: Codable {
             }
 
             let done: Bool
+            let completedOn: String?
             let starred: Bool?
             let pinned: Bool?
             let titleMarks: [Mark]?

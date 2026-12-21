@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import traceback
+from datetime import date
 from pathlib import Path
 
 
@@ -151,8 +152,9 @@ def require_task_order(view, expected):
 
 
 def verify_task_features(journey):
-    titles = [task[0] for task in SAMPLE[RENAMED_PROJECT]]
-    first, second = titles[:2]
+    first, second, third, completed = [task[0] for task in SAMPLE[RENAMED_PROJECT]]
+    newest_first = [third, second, first, completed]
+    pinned_first = [second, third, first, completed]
     journey.click(f"编辑 {first}")
     for field in ("待办内容", "备注"):
         for button, _, start, end in FORMATS:
@@ -161,18 +163,32 @@ def verify_task_features(journey):
     journey.click("保存")
 
     journey.click(f"加星标 {second}")
-    require_task_order(journey.inspect(f"取消星标 {second}", f"置顶 {second}"), titles)
+    require_task_order(journey.inspect(f"取消星标 {second}", f"置顶 {second}"), newest_first)
     journey.click(f"置顶 {second}")
-    prioritized = [second, first, *titles[2:]]
-    require_task_order(journey.inspect(f"取消置顶 {second}", f"取消星标 {second}"), prioritized)
+    require_task_order(journey.inspect(f"取消置顶 {second}", f"取消星标 {second}"), pinned_first)
     journey.click(f"取消星标 {second}")
-    require_task_order(journey.inspect(f"加星标 {second}", f"取消置顶 {second}"), prioritized)
+    require_task_order(journey.inspect(f"加星标 {second}", f"取消置顶 {second}"), pinned_first)
     journey.click(f"加星标 {second}")
     journey.click(f"取消置顶 {second}")
-    require_task_order(journey.inspect(f"置顶 {second}", f"取消星标 {second}"), titles)
+    require_task_order(journey.inspect(f"置顶 {second}", f"取消星标 {second}"), newest_first)
     journey.click(f"取消星标 {second}")
     journey.click(f"加星标 {first}")
     journey.click(f"置顶 {second}")
+
+    before = date.today().isoformat()
+    journey.click(f"完成 {first}")
+    done_order = [second, third, first, completed]
+    task = require_task_order(journey.inspect(f"恢复 {first}"), done_order)[2]
+    verify_task_formatting(task)
+    completion = task["date"]
+    if not completion or completion["value"] not in {before, date.today().isoformat()}:
+        raise AssertionError(f"缺少当天完成日期 {completion!r}")
+    journey.click(f"编辑 {first}")
+    journey.click("保存")
+    task = require_task_order(journey.inspect(f"恢复 {first}"), done_order)[2]
+    if task["date"] != completion:
+        raise AssertionError(f"编辑更改了完成日期 {task['date']!r}")
+    journey.click(f"恢复 {first}")
     verify_feature_rendering(journey)
 
 
@@ -181,9 +197,17 @@ def verify_feature_rendering(journey):
     first, second = titles[:2]
     view = journey.inspect(f"取消星标 {first}", f"置顶 {first}", f"加星标 {second}", f"取消置顶 {second}")
     tasks = require_task_order(view, [second, first, *titles[2:]])
+    verify_task_formatting(tasks[1])
+    if tasks[1]["date"] is not None:
+        raise AssertionError(f"恢复后的任务仍显示完成日期 {tasks[1]['date']!r}")
+
+
+def verify_task_formatting(task):
+    if task["opacity"] != 1:
+        raise AssertionError(f"任务内容被淡化 {task!r}")
     actual = [
         (char, tuple(style for _, style, _, _ in FORMATS if run[style]))
-        for run in tasks[1]["runs"] for char in run["text"]
+        for run in task["runs"] for char in run["text"]
     ]
     expected = [
         (char, tuple(style for _, style, start, end in FORMATS if start <= index < end))
@@ -257,7 +281,9 @@ def run_scenario(journey):
     journey.wait_for_board({"新网站": [(title, note, True)]})
     journey.click(f"恢复 {title}")
     journey.inspect(f"完成 {title}", absent=(f"恢复 {title}",))
-    journey.wait_for_board({"新网站": [FIRST_TASK]})
+    restored = journey.wait_for_board({"新网站": [FIRST_TASK]})
+    if "completedOn" in restored["projects"][0]["tasks"][0]:
+        raise AssertionError("恢复后的任务仍保存了完成日期")
     rename_project(journey)
 
     for project, tasks in SAMPLE.items():
@@ -297,6 +323,19 @@ def run_scenario(journey):
         raise AssertionError('任务勾选框数量不符')
     if any(box['border'] != 'solid' or box['width'] == '0px' for box in view['checks']):
         raise AssertionError('任务勾选框边框不可见')
+    saved = {task["title"]: task for project in after_restart["projects"] for task in project["tasks"]}
+    for project in view["projects"]:
+        for task in project["tasks"]:
+            disk = saved[task["title"]]
+            if disk["done"]:
+                completed_on = date.fromisoformat(disk["completedOn"])
+                expected = {"value": completed_on.isoformat(),
+                            "label": f"{completed_on.month}/{completed_on.day}",
+                            "fits": True, "aligned": True, "matchesCount": True}
+                if task["date"] != expected or task["opacity"] != 1 or any(run["strike"] for run in task["runs"]):
+                    raise AssertionError(f"重启后的完成日期或样式不正确 {task!r}")
+            elif task["date"] is not None or "completedOn" in disk:
+                raise AssertionError(f"未完成的任务带有完成日期 {task!r}")
     missing_notes = [note for note in notes if note not in view["text"]]
     if missing_notes:
         raise AssertionError(f"重启后画面缺少备注 {missing_notes!r}")
@@ -329,20 +368,24 @@ def verify_navigation(journey):
     if not overflow["horizontalBarHidden"]:
         raise AssertionError("项目超出窗口宽度时显示了横向滚动条")
     after = overflow["positions"]
-    if after[0][0] <= 0 or after[-1][1] <= 0:
+    if after[0][0] <= 0 or after[-1][1] != 0:
         raise AssertionError(f"新增项目或待办未滚动到可见区域 {after}")
+    journey.control("scroll", "队列 的待办", "0,1000")
+    bottom = journey.inspect()["positions"]
+    if bottom[-1][1] <= 0 or bottom[:-1] != after[:-1]:
+        raise AssertionError("列内滚动影响了其他项目或未到达底部")
     journey.control("scroll", "队列 的待办", "0,-1000")
     top = journey.inspect()["positions"]
     if top[-1][1] or top[1:-1] != after[1:-1]:
         raise AssertionError("列内滚动影响其他项目或未回到顶部")
-    journey.click("编辑 事项0")
+    journey.click("编辑 事项9")
     journey.control("fill", "待办内容", "取消的修改")
     journey.click("取消")
-    journey.inspect("编辑 事项0", absent=("编辑 取消的修改",))
-    journey.click("编辑 事项0")
+    journey.inspect("编辑 事项9", absent=("编辑 取消的修改",))
+    journey.click("编辑 事项9")
     journey.click("删除待办")
     journey.click("确认删除")
-    journey.inspect("编辑 事项1", absent=("编辑 事项0",))
+    journey.inspect("编辑 事项8", absent=("编辑 事项9",))
     journey.control("scroll", "项目看板", "-10000,0")
     if journey.inspect()["positions"][0][0] != 0:
         raise AssertionError("横向滚动未回到首列")

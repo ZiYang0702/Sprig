@@ -41,9 +41,10 @@ export const s = stylex.create({
     textAlign:'left', cursor:'grab'
   },
   rename: {padding:'0 6px', marginLeft:-6, height:30, borderRadius:7},
+  numbers: {color:'var(--secondary)', fontSize:12, fontVariantNumeric:'tabular-nums'},
   count: {
-    padding:'0 7px', height:26, color:'var(--secondary)', borderRadius:14, fontSize:12,
-    fontVariantNumeric:'tabular-nums', backgroundColor:{default:'transparent', ':hover':'var(--hover)'}
+    padding:'0 7px', height:26, borderRadius:14,
+    backgroundColor:{default:'transparent', ':hover':'var(--hover)'}
   },
   list: {overflowY:'auto', minHeight:0, padding:'0 7px', overscrollBehaviorY:'contain'},
   task: {
@@ -57,12 +58,17 @@ export const s = stylex.create({
   },
   checked: {backgroundColor:'var(--accent)', borderColor:'var(--accent)', color:'white'},
   content: {
-    flexGrow:1, minWidth:0, flexDirection:'column', alignItems:'stretch', gap:3, textAlign:'left',
+    flexGrow:1, flexBasis:0, minWidth:0, flexDirection:'column', alignItems:'stretch', gap:3, textAlign:'left',
     padding:'11px 9px 12px 0', overflowWrap:'anywhere', whiteSpace:'pre-wrap'
   },
   taskTitle: {color:'#454545', fontSize:14, fontWeight:480, lineHeight:'21px', paddingRight:46},
   note: {fontSize:13, color:'var(--secondary)', lineHeight:'19px'},
+  datedTitle: {paddingRight:0},
+  completionDate: {
+    flexShrink:0, whiteSpace:'nowrap', lineHeight:'21px', marginTop:11, marginRight:12
+  },
   quick: {display:'flex', position:'absolute', top:9, right:4},
+  datedQuick: {position:'static', flexShrink:0, marginTop:9, marginRight:4},
   mini: {
     color:'var(--secondary)', width:24, height:24, borderRadius:12,
     backgroundColor:{default:'transparent', ':hover':'rgba(255,255,255,.94)'}

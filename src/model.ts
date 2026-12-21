@@ -8,7 +8,7 @@ export type Draft = {
   titleMarks?: Mark[]
   noteMarks?: Mark[]
 }
-export type Task = Draft & { id: string; done: boolean }
+export type Task = Draft & { id: string; done: boolean; completedOn?: string }
 export type Flag = 'starred' | 'pinned' | 'done'
 export type Project = { id: string; name: string; tasks: Task[] }
 export type Board = { version: 1; layout?: 'horizontal' | 'vertical'; projects: Project[] }
@@ -54,8 +54,10 @@ export function update(board: Board, editor: Editor, draft: Draft): Board {
       ...(draft.noteMarks?.length && {noteMarks:trimMarks(draft.note, draft.noteMarks)})
     }
     const tasks = task
-      ? p.tasks.map(t => t.id === task.id ? {id:t.id, done:t.done, ...content} : t)
-      : [...p.tasks, {id: crypto.randomUUID(), ...content, done: false}]
+      ? p.tasks.map(t => t.id === task.id ? {
+        id:t.id, done:t.done, ...(t.completedOn != null && {completedOn:t.completedOn}), ...content
+      } : t)
+      : [{id: crypto.randomUUID(), ...content, done: false}, ...p.tasks]
     return { ...p, tasks }
   })
   return { ...board, projects }
