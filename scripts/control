@@ -136,7 +136,7 @@ def execute():
             '-i',str(run/'frames/%06d.png'),'-frames:v',str(frames),'-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',
             '-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(out)],check=True,stdout=log,stderr=log)
         return str(out)
-    if action in ['click','dblclick','fill','key','select','scroll','inspect','show']:
+    if action in ['click','dblclick','fill','key','select','scroll','inspect','show','click-status']:
         return rpc(action,*args)
     raise ValueError('Unknown command')
 

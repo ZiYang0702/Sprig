@@ -229,6 +229,12 @@ def run_scenario(journey):
         raise AssertionError(f"空看板工具栏顺序错误 {empty_view['toolbar']!r}")
     if empty_view["heading"] != {"text": "任务", "graphic": False}:
         raise AssertionError(f"面板标题应为纯文字任务，实际 {empty_view['heading']!r}")
+    if not empty_view.get("statusIcon"):
+        raise AssertionError("菜单栏应只显示彩色头像")
+    for visible in (False, True):
+        journey.control("click-status")
+        if journey.inspect()["visible"] != visible:
+            raise AssertionError("点击菜单栏头像未切换面板显隐")
     if any(label.startswith("添加待办到 ") for label in empty_view["labels"]):
         raise AssertionError("首次启动时看板应为空")
 

@@ -166,10 +166,15 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
     }
 
     private func installStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem = item
         guard let button = item.button else { return }
-        button.title = "任务"
+        let avatar = (NSImage(named: "Sprig") ?? NSApp.applicationIconImage)?.copy() as? NSImage
+        avatar?.size = NSSize(width: 22, height: 22)
+        avatar?.isTemplate = false
+        button.image = avatar
+        button.imagePosition = .imageOnly
+        button.setAccessibilityLabel("任务")
         button.target = self
         button.action = #selector(statusClicked(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -300,7 +305,7 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
                 if !probeStarted, let webView = message.webView, let panel {
                     probeStarted = true
                     DispatchQueue.main.async { [weak self] in
-                        startProbe(webView, panel) { [weak self] in self?.showPanel() }
+                        startProbe(webView, panel, self?.statusItem?.button) { [weak self] in self?.showPanel() }
                     }
                 }
                 #endif

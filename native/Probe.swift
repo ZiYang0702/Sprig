@@ -3,9 +3,9 @@ import AppKit
 import WebKit
 
 @MainActor
-func startProbe(_ web: WKWebView, _ window: NSWindow, showPanel: @escaping () -> Void) {
+func startProbe(_ web: WKWebView, _ window: NSWindow, _ status: NSStatusBarButton?, showPanel: @escaping () -> Void) {
     NSLog("Probe started")
-    let probe = PanelProbe(web, window, showPanel: showPanel)
+    let probe = PanelProbe(web, window, status, showPanel: showPanel)
     Timer.scheduledTimer(withTimeInterval: 0.032, repeats: true) { _ in
         Task { @MainActor in await probe.poll() }
     }
@@ -15,6 +15,7 @@ func startProbe(_ web: WKWebView, _ window: NSWindow, showPanel: @escaping () ->
 private final class PanelProbe {
     let web: WKWebView
     let window: NSWindow
+    weak var status: NSStatusBarButton?
     let showPanel: () -> Void
     let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SPRIG_RUN"]!)
     let session = ProcessInfo.processInfo.environment["SPRIG_TOKEN"]!
@@ -24,9 +25,10 @@ private final class PanelProbe {
     var frame = 0
     var lastFrame = 0.0
 
-    init(_ web: WKWebView, _ window: NSWindow, showPanel: @escaping () -> Void) {
+    init(_ web: WKWebView, _ window: NSWindow, _ status: NSStatusBarButton?, showPanel: @escaping () -> Void) {
         self.web = web
         self.window = window
+        self.status = status
         self.showPanel = showPanel
     }
 
@@ -102,6 +104,9 @@ private final class PanelProbe {
         case "show":
             showPanel()
             return true
+        case "click-status":
+            status?.performClick(nil)
+            return window.isVisible
         default: break
         }
         let script = """
@@ -241,6 +246,10 @@ private final class PanelProbe {
                     [rect.minX, primary.frame.maxY-rect.maxY, rect.width, rect.height]
                 }
                 native["windowKey"] = window.isKeyWindow
+                if let status {
+                    native["statusIcon"] = status.imagePosition == .imageOnly &&
+                        status.image?.isTemplate == false && status.title.isEmpty
+                }
                 native["panelFrame"] = quartzRect(window.frame)
                 native["screenFrame"] = quartzRect(screen.visibleFrame)
                 native["webFrame"] = quartzRect(window.convertToScreen(web.convert(web.bounds, to:nil)))
