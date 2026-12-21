@@ -257,7 +257,7 @@ private final class PanelProbe {
                 native["windowKey"] = window.isKeyWindow
                 if let status {
                     native["statusIcon"] = status.imagePosition == .imageOnly &&
-                        status.image?.isTemplate == false && status.title.isEmpty
+                        status.image?.isTemplate == true && status.title.isEmpty
                 }
                 native["panelFrame"] = quartzRect(window.frame)
                 native["screenFrame"] = quartzRect(screen.visibleFrame)

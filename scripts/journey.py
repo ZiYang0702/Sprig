@@ -254,7 +254,7 @@ def run_scenario(journey):
     if empty_view["heading"] != {"text": "任务", "graphic": False}:
         raise AssertionError(f"面板标题应为纯文字任务，实际 {empty_view['heading']!r}")
     if not empty_view.get("statusIcon"):
-        raise AssertionError("菜单栏应只显示彩色头像")
+        raise AssertionError("菜单栏应只显示跟随系统配色的猫咪模板图标")
     for visible in (False, True):
         journey.control("click-status")
         if journey.inspect()["visible"] != visible:
