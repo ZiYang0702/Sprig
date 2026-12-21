@@ -8,7 +8,7 @@
 
 1. 将要发布的改动合入 `main`。在 [scripts/version.json](../scripts/version.json) 中递增 `version` 和整数 `build`，保留 `publicKey`。例如从 1.3、5 升级到 1.3.1、6。
 2. 添加对应的发行说明，例如 `releases/v1.3.1.md`。可参考 [1.3 的说明](../releases/v1.3.md)。把这两个文件也提交到 `main`。
-3. 打开 [Actions → 发布任务](https://github.com/ZiYang0702/Sprig/actions/workflows/release.yml)，点 **Run workflow**，选择 `main`。默认只构建并试签，不改动最新版本。试跑也可以用已经发布过的版本号。若运行器长时间排队，可改用另一种标准 macOS 运行器试跑。
+3. 打开 [Actions → 发布任务](https://github.com/ZiYang0702/Sprig/actions/workflows/release.yml)，点 **Run workflow**，选择 `main`。默认只构建并试签，不改动最新版本。试跑也可以用已经发布过的版本号。默认使用标准 Apple 芯片运行器 `macos-15`。若长时间排队，可切换到标准 Intel 运行器 `macos-26-intel`。两者都会生成通用安装包。
 4. 正式发版时勾选 **正式发布到 GitHub Releases 并推送自动更新**，再点 **Run workflow**。等待 `build` 和 `release` 都成功。工作流会构建通用 DMG，签名并发布 `Sprig.dmg`、`Sprig.dmg.sha256`、`appcast.xml`。发布期间若 `main` 又有变动，请确认最新提交后重新运行。
 5. 在[最新发布页](https://github.com/ZiYang0702/Sprig/releases/latest)核对版本号和三个附件。在旧版上右键菜单栏图标，选择「检查更新…」，确认能检测到新版本。
 
