@@ -22,8 +22,8 @@ Preconditions: 按项目列第一步创建 新网站。
 - 运行 `ctl click '编辑 评审' && ctl fill 备注 周五 && ctl click 取消`。备注仍为周三。重复并改按 `ctl click 关闭编辑`，结果相同。
 - 运行 `ctl click '编辑 评审' && ctl fill 备注 周五 && ctl click 保存`。确认正文、JSON 和重启后画面均为周五。
 - 运行 `ctl click '编辑 评审' && ctl select 待办内容 '0,1' && ctl click 加粗 && ctl select 备注 '0,1' && ctl click 下划线 && ctl select 备注 '1,2' && ctl click 删除线 && ctl click 保存`。检查项目卡片和重启后的文字格式。
-- 先创建第二项。运行 `ctl click '加星标 第二项' && ctl click '置顶 第二项'`，确认第二项移到最前且带星标。取消其中一个状态后检查另一个状态，再确认取消置顶可恢复原顺序。
-- 运行 `for n in {1..10}; do ctl click '添加待办到 新网站' && ctl fill 待办内容 "事项$n" && ctl click 保存; done`。截图显示事项10。运行 `ctl scroll '新网站 的待办' '0,-1000'` 后重新截图，顶部应有评审。
+- 创建「第二项」，检查它在「评审」上方。运行 `ctl click '加星标 评审' && ctl click '置顶 评审'`，确认「评审」移到最前且带星标。取消其中一个状态后检查另一个状态，再确认取消置顶可恢复原顺序。
+- 运行 `for n in {1..10}; do ctl click '添加待办到 新网站' && ctl fill 待办内容 "事项$n" && ctl click 保存; done`。截图顶部显示事项10。运行 `ctl scroll '新网站 的待办' '0,1000'` 后重新截图，底部应有评审。
 - 运行 `ctl click '编辑 评审' && ctl click 删除待办 && ctl click 确认删除`。评审从列和文件消失。
 
 ## Gotchas
