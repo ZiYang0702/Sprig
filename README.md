@@ -75,6 +75,6 @@ scripts/check-update
 
 `npm run build` 生成本机架构的 `dist/任务.app`。`npm run package` 生成通用安装包 `dist/Sprig.dmg`。首次正式构建会下载并校验 [Sparkle](https://sparkle-project.org/) 框架。验证版不连接更新服务。`scripts/check-update` 使用独立应用标识、临时签名密钥和本机服务器测试完整升级。
 
-维护者请参阅[发布步骤](docs/release.md)。
+有仓库写权限的维护者可以从 [Actions → 发布任务](https://github.com/ZiYang0702/Sprig/actions/workflows/release.yml) 试跑签名或正式发版。准备版本号和发行说明的方法见[发布步骤](docs/release.md)。
 
 查看 [验证技能](.cursor/skills/verify-sprig/SKILL.md) 与 [功能地图](.cursor/skills/verify-sprig/features/README.md)。验证版由脚本启动，只在临时目录创建示例数据。窗口与拖拽测试会操作系统鼠标，请单独运行。截帧检查需要 macOS 屏幕录制权限。验证证据放在 evidence 下。
