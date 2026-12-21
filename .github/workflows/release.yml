@@ -9,16 +9,23 @@ on:
         type: boolean
         required: true
         default: false
+      runner:
+        description: 标准 macOS 运行器（排队较久时可选另一项）
+        type: choice
+        options:
+          - macos-26
+          - macos-15
+        default: macos-26
 
 permissions: {}
 concurrency:
-  group: sprig-release
+  group: ${{ inputs.publish && 'sprig-release' || format('sprig-check-{0}', inputs.runner) }}
   cancel-in-progress: false
 
 jobs:
   build:
     if: github.repository == 'ZiYang0702/Sprig' && github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner == 'macos-15' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -47,7 +54,7 @@ jobs:
 
   release:
     needs: build
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner == 'macos-15' && 'macos-15' || 'macos-26' }}
     environment: sparkle-release
     timeout-minutes: 10
     permissions:
