@@ -2,7 +2,7 @@
 
 住在 Mac 菜单栏里的轻量任务看板。按 **Shift + Z** 随时唤出，在项目之间拖动待办，给重点加星，完成后打勾。未完成的待办始终在上方，已完成的按日期从新到旧排列。任务数据保存在本机，离线也能使用。
 
-本分支基于 1.2.1。下方下载按钮指向上游发布版。要使用本分支的[完成日期与排序](docs/completion-order.md)，请按[构建和验证](#构建和验证)在本机编译。
+[完成日期与排序](docs/completion-order.md)从 1.3 开始支持。下方按钮下载最新正式版。
 
 [![下载 Mac 版任务（DMG）](docs/download.svg)](https://github.com/ZiYang0702/Sprig/releases/latest/download/Sprig.dmg)
 
