@@ -30,7 +30,6 @@ article+article::before {
   background:rgba(0,0,0,.09); transform:scaleY(.75)
 }
 article:not(:hover):not(:focus-within) [aria-pressed=false] { opacity:0 }
-article [aria-checked=true]+button>span:first-child { text-decoration:line-through }
 article [aria-checked=false]:hover>span { border-color:var(--accent); background:var(--accent-wash) }
 [aria-checked=true] svg, [aria-pressed=true] svg { animation:pop .25s ease-out }
 strong { font-weight:730 }

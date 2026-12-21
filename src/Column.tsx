@@ -51,7 +51,7 @@ function TaskRow({project, task, edit, toggle}: Omit<Props, 'rename' | 'vertical
         {task.done && <Check size={12} strokeWidth={3.2}/>}
       </span>
     </button>
-    <button data-drag="task" {...stylex.props(s.content, task.done && s.completed)} aria-label={'编辑 '+task.title}
+    <button data-drag="task" {...stylex.props(s.content)} aria-label={'编辑 '+task.title}
       onClick={() => edit({kind:'task', project, task})}>
       <span {...stylex.props(s.taskTitle)}><Formatted text={task.title} marks={task.titleMarks}/></span>
       {task.note && <span {...stylex.props(s.note)}><Formatted text={task.note} marks={task.noteMarks}/></span>}

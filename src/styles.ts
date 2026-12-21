@@ -62,7 +62,6 @@ export const s = stylex.create({
   },
   taskTitle: {color:'#454545', fontSize:14, fontWeight:480, lineHeight:'21px', paddingRight:46},
   note: {fontSize:13, color:'var(--secondary)', lineHeight:'19px'},
-  completed: {color:'var(--secondary)', opacity:.76},
   quick: {display:'flex', position:'absolute', top:9, right:4},
   mini: {
     color:'var(--secondary)', width:24, height:24, borderRadius:12,
