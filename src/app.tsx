@@ -2,12 +2,13 @@ import {useEffect, useLayoutEffect, useRef, useState, useCallback} from 'react'
 import {createRoot} from 'react-dom/client'
 import {flushSync} from 'react-dom'
 import {dayKey} from './calendar'
-import {Minus, Pin, Plus, Check, Columns2, Rows2} from 'lucide-react'
+import {Minus, Pin, Plus, Check, Columns2, Rows2, CalendarRange} from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import {beginDrag} from './drag'
 import {reorder, toggleTask} from './reorder'
 import {Column} from './Column'
 import {EditDialog} from './Editor'
+import {Review} from './Review'
 import {s} from './styles'
 import {send, update, type Settings, type Editor, type Board, type Project, type Task, type Flag} from './model'
 
@@ -18,6 +19,7 @@ function BoardView({board:initial, pinned:fixed, revision:initialRevision}: Sett
   const [today, setToday] = useState(() => dayKey(new Date(), initial.timeZone))
   const [pinned, setPinned] = useState(fixed)
   const [editor, setEditor] = useState<Editor|null>(null)
+  const [reviewing, setReviewing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const scroller = useRef<HTMLElement>(null)
@@ -27,7 +29,7 @@ function BoardView({board:initial, pinned:fixed, revision:initialRevision}: Sett
   const prev = useRef(projects.length)
   const edit = useCallback((next: Editor|null) => {setError(''); setEditor(next)}, [])
 
-  const editing = !!editor
+  const editing = !!editor || reviewing
   useLayoutEffect(() => {
     const refresh = () => setToday(dayKey(new Date(), board.timeZone))
     refresh()
@@ -105,6 +107,12 @@ function BoardView({board:initial, pinned:fixed, revision:initialRevision}: Sett
     } catch (err) { setError(String(err)) }
     finally { writing.current = false; setBusy(false) }
   }
+  function setZone(zone: string) {
+    const next = {...board}
+    if (zone) next.timeZone = zone
+    else delete next.timeZone
+    save(next)
+  }
   function toggle(project: Project, task: Task, flag: Flag) {
     save({...board, projects:projects.map(p => p.id !== project.id ? p :
       {...p, tasks:toggleTask(p.tasks, task.id, flag, new Date(), board.timeZone)})})
@@ -129,10 +137,12 @@ function BoardView({board:initial, pinned:fixed, revision:initialRevision}: Sett
           onClick={() => save({...board, layout:vertical ? 'horizontal' : 'vertical'})}>
           {vertical ? <Columns2 size={16}/> : <Rows2 size={16}/>}
         </button>}
+        {projects.length > 0 && <button aria-label="回顾" title="回顾" disabled={busy} {...stylex.props(s.icon)}
+          onClick={() => { setError(''); setReviewing(true) }}><CalendarRange size={16}/></button>}
       </div>
       {projects.length > 0 && create}
     </header>
-    {error && !editor && <div role="alert" {...stylex.props(s.warning, s.boardWarning)}>{error}</div>}
+    {error && !editing && <div role="alert" {...stylex.props(s.warning, s.boardWarning)}>{error}</div>}
     {projects.length === 0 ? <main {...stylex.props(s.empty)}>
       <div aria-hidden="true" {...stylex.props(s.sample)}>
         <span {...stylex.props(s.circle,s.checked)}><Check size={12} strokeWidth={3}/></span><i/>
@@ -154,7 +164,9 @@ function BoardView({board:initial, pinned:fixed, revision:initialRevision}: Sett
       {projects.map(p => <Column key={p.id} project={p} vertical={vertical} edit={edit} toggle={toggle} today={today}
         rename={(project, title) => save(update(board, {kind:'project', project}, {title, note:''}))}/>)}
     </main>}
-    {editor && <EditDialog editor={editor} change={edit} error={error} busy={busy}
+    {reviewing && <Review board={board} today={today} busy={busy} error={error} setZone={setZone}
+      close={() => { setError(''); setReviewing(false) }}/>}
+    {editor && <EditDialog today={today} editor={editor} change={edit} error={error} busy={busy}
       save={draft => save(update(board, editor, draft))}/>}
   </div>
 }
