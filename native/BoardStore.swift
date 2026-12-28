@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 
@@ -5,8 +6,8 @@ struct Board: Codable {
     struct Project: Codable {
         struct Task: Codable {
             let id: String
-            let title: String
-            let note: String
+            var title: String
+            var note: String
             struct Mark: Codable {
                 enum Style: String, Codable { case bold, underline, strike }
                 let start: Int
@@ -14,23 +15,25 @@ struct Board: Codable {
                 let style: Style
             }
 
-            let done: Bool
-            let completedOn: String?
+            var done: Bool
+            var completedOn: String?
             let starred: Bool?
             let pinned: Bool?
             let titleMarks: [Mark]?
             let noteMarks: [Mark]?
+            var followUpOn: String? = nil
         }
 
         let id: String
         let name: String
-        let tasks: [Task]
+        var tasks: [Task]
     }
 
     enum Layout: String, Codable { case horizontal, vertical }
     let layout: Layout?
     let version: Int
-    let projects: [Project]
+    var projects: [Project]
+    var timeZone: String? = nil
 }
 
 enum BoardStoreError: LocalizedError {
@@ -40,6 +43,7 @@ enum BoardStoreError: LocalizedError {
     case writeFailed
     case inaccessibleDirectory
     case alreadyRunning
+    case undoUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -49,6 +53,7 @@ enum BoardStoreError: LocalizedError {
         case .writeFailed: "无法保存任务，请检查磁盘空间和文件权限。"
         case .inaccessibleDirectory: "无法打开任务的数据目录。"
         case .alreadyRunning: "任务已在运行。"
+        case .undoUnavailable: "没有可撤销的批量操作，或看板和备份已变化。"
         }
     }
 }
@@ -56,6 +61,7 @@ enum BoardStoreError: LocalizedError {
 final class BoardStore {
     private let boardURL: URL
     private let backupURL: URL
+    private let undoURL: URL
     private let lock: Int32
 
     init(directory: URL) throws {
@@ -77,6 +83,7 @@ final class BoardStore {
         lock = descriptor
         boardURL = directory.appendingPathComponent("board.json")
         backupURL = directory.appendingPathComponent("board.json.bak")
+        undoURL = directory.appendingPathComponent(".sprig.batch")
     }
 
     deinit {
@@ -88,7 +95,21 @@ final class BoardStore {
         return try decodeFile(data)
     }
 
-    func save(_ board: Board) throws {
+    // Bind the single existing backup to both sides of the last batch. An
+    // interrupted save or a later UI edit must never restore a different pair.
+    private func batchKey(_ before: Data, _ after: Data) -> Data {
+        Data(SHA256.hash(data: before)) + Data(SHA256.hash(data: after))
+    }
+
+    func batchBackup() throws -> Board {
+        guard let current = try readBoard(),
+              let key = try? Data(contentsOf: undoURL),
+              let backup = try? Data(contentsOf: backupURL),
+              key == batchKey(backup, current) else { throw BoardStoreError.undoUnavailable }
+        return try decodeFile(backup)
+    }
+
+    func save(_ board: Board, batch: Bool = false) throws {
         guard board.version == 1 else { throw BoardStoreError.badBoard }
         let previous = try readBoard()
         if let previous {
@@ -101,8 +122,12 @@ final class BoardStore {
             if let previous, previous == data { return }
             if let previous {
                 try previous.write(to: backupURL, options: .atomic)
+                if batch {
+                    try batchKey(previous, data).write(to: undoURL, options: .atomic)
+                }
             }
             try data.write(to: boardURL, options: .atomic)
+            if !batch { try? FileManager.default.removeItem(at: undoURL) }
         } catch {
             throw BoardStoreError.writeFailed
         }
