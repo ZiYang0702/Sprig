@@ -197,6 +197,7 @@ private final class PanelProbe {
               }))
             } : null;
             return {labels:targets.map(el=>el.getAttribute('aria-label')),text:document.body.innerText,
+              dialogText:scope===document ? null : scope.innerText,
               footer:!!document.querySelector('footer'),
               toolbar:Array.from(document.querySelectorAll('header button[aria-label]'))
                 .sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left)
@@ -238,6 +239,11 @@ private final class PanelProbe {
             el.focus();
             el.setSelectionRange(start,end);
             if (el.selectionStart!==start || el.selectionEnd!==end) throw Error('选区设置失败');
+        } else if (action === 'choose' && el.matches('select,input[type=date]')) {
+            const proto=el.matches('select') ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+            Object.getOwnPropertyDescriptor(proto,'value').set.call(el,args[1]);
+            if (el.value!==args[1]) throw Error('没有该选项');
+            el.dispatchEvent(new Event('change',{bubbles:true}));
         } else if (action === 'fill' && el.matches('input,textarea')) {
             el.focus(); el.select();
             document.execCommand(args[1] ? 'insertText':'delete',false,args[1]);
@@ -254,7 +260,7 @@ private final class PanelProbe {
         NSLog("Evaluating %@",action)
         let result = try await web.evaluateJavaScript(expression)
         NSLog("Evaluated %@",action)
-        if ["click","dblclick","fill","key"].contains(action) { try await Task.sleep(nanoseconds:140_000_000) }
+        if ["click","dblclick","fill","key","choose"].contains(action) { try await Task.sleep(nanoseconds:140_000_000) }
         if let info = result as? [String:Any] {
             var native: [String:Any] = ["visible":window.isVisible,"frame":NSStringFromRect(window.frame)]
             if action == "inspect", let primary = NSScreen.screens.first, let screen = window.screen {

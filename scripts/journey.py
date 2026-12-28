@@ -347,7 +347,7 @@ def run_scenario(journey):
 
 def verify_navigation(journey):
     toolbar = journey.inspect()["toolbar"]
-    if toolbar != ["收起", "固定面板", "纵向排列", "新建项目"]:
+    if toolbar != ["收起", "固定面板", "纵向排列", "回顾", "新建项目"]:
         raise AssertionError(f"项目看板工具栏顺序错误 {toolbar!r}")
     journey.click("固定面板")
     journey.inspect("取消固定")

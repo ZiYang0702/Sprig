@@ -51,7 +51,8 @@ final class SprigPanel: NSPanel, NSWindowDelegate {
         if !isEditing && event.type == .leftMouseDown {
             let point = event.locationInWindow
             let fromTop = frame.height - point.y
-            if (6...52).contains(fromTop), point.x >= 8, point.x < frame.width - 236 {
+            // Keep the four toolbar buttons and the new-project action outside the drag region.
+            if (6...52).contains(fromTop), point.x >= 8, point.x < frame.width - 266 {
                 performDrag(with: event)
                 return
             }
