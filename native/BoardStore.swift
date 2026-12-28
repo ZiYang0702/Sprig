@@ -109,6 +109,31 @@ final class BoardStore {
         return try decodeFile(backup)
     }
 
+    // Atomic writes replace the inode. Keep a link to each previous file so
+    // rollback needs no second copy of the board, even on a full disk.
+    private func replace(_ file: URL, with data: Data, then commit: () throws -> Void) throws {
+        let saved = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString.lowercased())
+        let exists = link(file.path, saved.path) == 0
+        guard exists || errno == ENOENT else { throw BoardStoreError.writeFailed }
+        do {
+            try data.write(to: file, options: .atomic)
+        } catch {
+            if exists { unlink(saved.path) }
+            throw error
+        }
+        do {
+            try commit()
+        } catch {
+            if exists {
+                rename(saved.path, file.path)
+            } else {
+                unlink(file.path)
+            }
+            throw error
+        }
+        if exists { unlink(saved.path) }
+    }
+
     func save(_ board: Board, batch: Bool = false) throws {
         guard board.version == 1 else { throw BoardStoreError.badBoard }
         let previous = try readBoard()
@@ -119,14 +144,19 @@ final class BoardStore {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             let data = try encoder.encode(board)
-            if let previous, previous == data { return }
+            if previous == data { return }
+            func commit() throws { try data.write(to: boardURL, options: .atomic) }
             if let previous {
-                try previous.write(to: backupURL, options: .atomic)
-                if batch {
-                    try batchKey(previous, data).write(to: undoURL, options: .atomic)
+                try replace(backupURL, with: previous) {
+                    if batch {
+                        try replace(undoURL, with: batchKey(previous, data), then: commit)
+                    } else {
+                        try commit()
+                    }
                 }
+            } else {
+                try commit()
             }
-            try data.write(to: boardURL, options: .atomic)
             if !batch { try? FileManager.default.removeItem(at: undoURL) }
         } catch {
             throw BoardStoreError.writeFailed

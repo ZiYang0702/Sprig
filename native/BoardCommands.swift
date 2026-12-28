@@ -103,7 +103,9 @@ enum BoardCommands {
             if !apply { reply.token = token }
             reply.changes = changes
         case "undo":
-            guard ops == nil && fields.isEmpty else { throw Invalid("undo 不接受其他参数。") }
+            guard ops == nil && fields.count == 1 && fields["revision"] == before else {
+                throw Invalid("undo 只接受目标批次 apply 返回的 revision，且必须与当前看板一致。")
+            }
             board = try store.batchBackup()
         default:
             throw Invalid("action 可选 list、preview、apply 或 undo。")

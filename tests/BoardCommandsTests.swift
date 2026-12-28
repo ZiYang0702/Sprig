@@ -66,7 +66,7 @@ struct BoardCommandsTests {
         try reject("list", ["from": "0000-01-01"])
         try reject("list", ["from": "2001-02-29"])
         try reject("list", ["from": "2001-03-01", "to": "2001-02-01"])
-        try reject("undo")
+        try reject("undo", ["revision": reply["revision"]!])
         try reject("preview", ["operations": []])
         try reject("preview", ["operations": [["op": "add", "projectId": "q", "title": 3] as JSON]])
         try reject("preview", ["operations": [["op": "add", "projectId": "p", "title": "B",
@@ -112,27 +112,57 @@ struct BoardCommandsTests {
         check(try ids(["status": "todo"]) == [tasks[0].id, tasks[1].id, "y"])
         check(try ids(["from": "2000-02-29", "to": "2000-02-29"]) == [tasks[2].id, "old"])
         try reject("apply", request)
-        let undo = try run("undo")
-        check(undo["revision"] as? String == reply["revision"] as? String)
+        let target = ["revision": applied["revision"] as! String]
         try reject("undo")
+        try reject("undo", ["revision": reply["revision"]!])
+        try reject("undo", ["revision": target["revision"]!, "operations": []])
+        let undo = try run("undo", target)
+        check(undo["revision"] as? String == reply["revision"] as? String)
+        try reject("undo", target)
         _ = try run("apply", request)
         let previousRevision = try run("list")["revision"] as! String
         let edit = [["op": "edit", "id": "x", "note": "Plain"]]
         let editToken = try run("preview", ["operations": edit])["token"] as! String
-        _ = try run("apply", ["operations": edit, "token": editToken])
+        let editRequest: JSON = ["operations": edit, "token": editToken]
+        let editedReply = try run("apply", editRequest)
+        let editedTarget = ["revision": editedReply["revision"] as! String]
         let changed = try store.load().projects[0].tasks[3]
         check(changed.note == "Plain" && changed.titleMarks?.first?.style == .bold)
-        check(try run("undo")["revision"] as? String == previousRevision)
-        try reject("undo")
-        _ = try run("apply", ["operations": edit, "token": editToken])
+        try reject("undo", ["revision": previousRevision])
+        check(try run("undo", editedTarget)["revision"] as? String == previousRevision)
+        try reject("undo", editedTarget)
+        try reject("undo", ["revision": previousRevision])
+        _ = try run("apply", editRequest)
         let previousFile = try Data(contentsOf: backup)
         try Data("{}".utf8).write(to: backup)
-        try reject("undo")
+        try reject("undo", editedTarget)
         try previousFile.write(to: backup)
+        // Let backup and marker updates succeed, then fail the board replacement.
+        let next = [["op": "edit", "id": "x", "note": "Next"]]
+        let nextToken = try run("preview", ["operations": next])["token"] as! String
+        let marker = directory.appendingPathComponent(".sprig.batch")
+        let previousMarker = try Data(contentsOf: marker)
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
         var edited = try store.load()
         edited.timeZone = nil
+        do {
+            try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+            defer { try! FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path) }
+            try reject("apply", ["operations": next, "token": nextToken])
+            try reject("undo", editedTarget)
+            do {
+                try store.save(edited)
+                fatalError("unexpected save to immutable board")
+            } catch BoardStoreError.writeFailed {}
+        }
+        check(try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted() == files)
+        check(try Data(contentsOf: marker) == previousMarker)
+        check(try Data(contentsOf: backup) == previousFile)
+        check(try run("undo", editedTarget)["revision"] as? String == previousRevision)
+        _ = try run("apply", editRequest)
         try store.save(edited)
-        try reject("undo")
+        try reject("undo", editedTarget)
+        try reject("undo", ["revision": BoardCommands.revision(edited)])
         check(try run("list")["timeZone"] as? String == TimeZone.current.identifier)
         print("Board commands: \(checks) checks passed.")
     }

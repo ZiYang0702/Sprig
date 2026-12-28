@@ -37,7 +37,7 @@ final class CommandTransport {
                 result = try sendToApp(request, directory: directory)
             }
             guard let status = try? JSONDecoder().decode(Status.self, from: result) else {
-                throw CommandFailure.unavailable
+                throw missingReply(for: request, cause: CommandFailure.unavailable)
             }
             output = result
             success = status.ok
@@ -94,7 +94,8 @@ final class CommandTransport {
                         reply.ready.signal()
                     }
                     guard reply.ready.wait(timeout: deadline) == .success else { return }
-                    try Self.writeAll(reply.data, to: client, deadline: deadline)
+                    // Never send a second, contradictory error if the reply was interrupted.
+                    try? Self.writeAll(reply.data, to: client, deadline: deadline)
                 } catch {
                     try? Self.writeAll(Self.failure(error), to: client, deadline: deadline)
                 }
@@ -125,8 +126,20 @@ final class CommandTransport {
         }
         try checkPeer(fd)
         try writeAll(request, to: fd, deadline: deadline)
-        guard shutdown(fd, SHUT_WR) == 0 else { throw CommandFailure.unavailable }
-        return try receive(fd, limit: responseLimit, deadline: deadline)
+        do {
+            guard shutdown(fd, SHUT_WR) == 0 else { throw CommandFailure.unavailable }
+            return try receive(fd, limit: responseLimit, deadline: deadline)
+        } catch {
+            throw missingReply(for: request, cause: error)
+        }
+    }
+
+    private static func missingReply(for request: Data, cause: Error) -> Error {
+        let json = try? JSONSerialization.jsonObject(with: request) as? [String: Any]
+        guard let action = json?["action"] as? String, action == "apply" || action == "undo" else {
+            return cause
+        }
+        return CommandFailure("未收到有效回复，\(action) 的写入结果未知。请先用 list 检查看板，再决定是否重试。")
     }
 
     private static func makeSocket() throws -> Int32 {
