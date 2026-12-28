@@ -52,6 +52,7 @@ export const s = stylex.create({
     width:'100%', height:34, padding:'0 12px 0 10px', justifyContent:'flex-start', fontWeight:550,
     backgroundColor:{default:'transparent', ':hover':'var(--hover)'}
   },
+  waiting: {height:34, padding:'0 12px 0 10px', fontWeight:550},
   historyCount: {marginLeft:'auto'},
   task: {
     position:'relative', display:'flex', alignItems:'flex-start', borderRadius:11,
@@ -97,6 +98,9 @@ export const s = stylex.create({
   form: {display:'flex', flexDirection:'column', padding:{default:'18px 21px 20px','@media (max-height: 430px)':'10px 15px 12px'},
     gap:{default:12,'@media (max-height: 430px)':7}},
   row: {display:'flex', alignItems:'center', gap:5},
+  dateRow: {flexWrap:'wrap'},
+  dateInput: {flexGrow:1, flexBasis:140, width:'auto', height:34, padding:'4px 8px', fontSize:13},
+  dateAction: {padding:'0 10px'},
   actions: {gap:9, paddingTop:5},
   selected: {color:'var(--accent-ink)', backgroundColor:'var(--accent-wash)'},
   preview: {

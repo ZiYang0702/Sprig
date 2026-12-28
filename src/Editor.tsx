@@ -1,12 +1,14 @@
 import {useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react'
-import {Bold, Pin, Star, Strikethrough, Trash2, Underline, X} from 'lucide-react'
+import {Bold, CalendarClock, Pin, Star, Strikethrough, Trash2, Underline, X} from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import type {Draft, Editor} from './model'
 import {covers, moveMarks, toggleMark, type Mark} from './marks'
+import {dayKey} from './calendar'
 import {Formatted} from './Formatted'
 import {s} from './styles'
 
 type Props = {
+  today?: string
   editor: Editor
   change: (editor: Editor | null) => void
   save: (draft: Draft) => void
@@ -20,7 +22,13 @@ const formats = [
   {style:'strike', label:'删除线', Icon:Strikethrough, key:'x'}
 ] as const
 
-export function EditDialog({editor, change, save, busy, error}: Props) {
+function nextDay(today: string) {
+  const day = new Date(today + 'T00:00:00Z')
+  day.setUTCDate(day.getUTCDate() + 1)
+  return day.toISOString().slice(0, 10)
+}
+
+export function EditDialog({editor, change, save, busy, error, today = dayKey(new Date())}: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useRef<HTMLInputElement>(null)
   const note = useRef<HTMLTextAreaElement>(null)
@@ -28,6 +36,10 @@ export function EditDialog({editor, change, save, busy, error}: Props) {
   const task = project ? undefined : editor.task
   const deleting = editor.kind === 'delete'
   const [draft, setDraft] = useState<Draft>(task ?? {title:project ? editor.project?.name ?? '' : '', note:''})
+  const canSchedule = editor.kind === 'task' && !task?.done
+  const followUpOn = canSchedule && draft.followUpOn && draft.followUpOn > today ? draft.followUpOn : undefined
+  const [showDate, setShowDate] = useState(!!followUpOn)
+  const tomorrow = nextDay(today)
   const [field, setField] = useState<Field>('title')
   const [selection, setSelection] = useState({start:0, end:0})
   const key = field === 'title' ? 'titleMarks' : 'noteMarks'
@@ -86,7 +98,7 @@ export function EditDialog({editor, change, save, busy, error}: Props) {
   return <dialog ref={dialog} aria-label={heading} onCancel={ev => {ev.preventDefault(); if (!busy) change(null)}}>
     <form {...stylex.props(s.form)} onSubmit={ev => {
       ev.preventDefault()
-      if (!busy && (deleting || draft.title.trim())) save(draft)
+      if (!busy && (deleting || draft.title.trim())) save(canSchedule ? {...draft, followUpOn} : draft)
     }}>
       <div {...stylex.props(s.row)}>
         <h2 {...stylex.props(s.heading)}>{heading}</h2>
@@ -108,6 +120,11 @@ export function EditDialog({editor, change, save, busy, error}: Props) {
                   onClick={() => format(style)}><Icon size={16}/></button>
               })}
               <span {...stylex.props(s.space)}/>
+              {canSchedule && <button type="button" {...stylex.props(s.icon, (showDate || !!followUpOn) && s.selected)}
+                title={followUpOn ? '跟进日期 '+followUpOn : '设置跟进日期'} aria-label="设置跟进日期"
+                aria-expanded={showDate} onClick={() => setShowDate(!showDate)}>
+                <CalendarClock size={16}/>
+              </button>}
               <button type="button" {...stylex.props(s.icon, draft.starred && s.star)} title={star}
                 aria-label={star} aria-pressed={!!draft.starred} onClick={() => setDraft({...draft, starred:!draft.starred})}>
                 <Star size={17} fill={draft.starred ? 'currentColor' : 'none'}/>
@@ -117,6 +134,14 @@ export function EditDialog({editor, change, save, busy, error}: Props) {
                 <Pin size={16} fill={draft.pinned ? 'currentColor' : 'none'}/>
               </button>
             </div>
+            {canSchedule && showDate && <div {...stylex.props(s.row, s.dateRow)}>
+              <button type="button" {...stylex.props(s.light, s.dateAction)} aria-label="明天跟进"
+                onClick={() => setDraft({...draft, followUpOn:tomorrow})}>明天</button>
+              <input type="date" aria-label="跟进日期" min={tomorrow} value={followUpOn ?? ''} {...stylex.props(s.dateInput)}
+                onChange={ev => setDraft({...draft, followUpOn:ev.currentTarget.value})}/>
+              {followUpOn && <button type="button" {...stylex.props(s.light, s.dateAction)}
+                onClick={() => setDraft({...draft, followUpOn:undefined})}>提前恢复</button>}
+            </div>}
             {!!marks.length && <div {...stylex.props(s.preview)} aria-label="格式预览">
               <Formatted text={draft[field]} marks={marks}/>
             </div>}
