@@ -1,35 +1,37 @@
 import type {Board, Flag, Task} from './model'
+import {dayKey} from './calendar.ts'
 
 export type Move =
   | { kind: 'project'; projectId: string; slot: number }
   | { kind: 'task'; projectId: string; taskId: string; destinationId: string; slot: number }
 
-export function taskGroup(task: Task) {
-  const active = Number(!task.done)
-  const date = task.done ? task.completedOn ?? '' : ''
+export function taskGroup(task: Task, today = dayKey(new Date())) {
+  const waiting = !task.done && task.followUpOn && task.followUpOn > today
+  const active = task.done ? 0 : waiting ? 1 : 2
+  const date = task.done ? task.completedOn ?? '' : waiting ? task.followUpOn : ''
   const pinned = Number(!!task.pinned)
   return `${active}/${date}/${pinned}`
 }
 
 export function compareTaskGroups(left: string, right: string) {
+  if (left.startsWith('1/') && right.startsWith('1/') && left.slice(2,12) !== right.slice(2,12))
+    return left < right ? -1 : 1
   return left === right ? 0 : left > right ? -1 : 1
 }
 
-export function displayOrder(tasks: Task[]) {
-  return [...tasks].sort((left, right) => compareTaskGroups(taskGroup(left), taskGroup(right)))
+export function displayOrder(tasks: Task[], today = dayKey(new Date())) {
+  return [...tasks].sort((left, right) => compareTaskGroups(taskGroup(left,today), taskGroup(right,today)))
 }
 
-export function toggleTask(tasks: Task[], taskId: string, flag: Flag, now = new Date()) {
+export function toggleTask(tasks: Task[], taskId: string, flag: Flag, now = new Date(), timeZone?: string) {
   const task = tasks.find(t => t.id === taskId)
   if (!task) return tasks
   if (flag !== 'done') return tasks.map(t => t === task ? {...t, [flag]: !t[flag]} : t)
 
   const next = {...task, done: !task.done}
   if (next.done) {
-    const year = String(now.getFullYear()).padStart(4, '0')
-    const month = String(now.getMonth() + 1).padStart(2, '0')
-    const day = String(now.getDate()).padStart(2, '0')
-    next.completedOn = `${year}-${month}-${day}`
+    next.completedOn = dayKey(now, timeZone)
+    delete next.followUpOn
   } else {
     delete next.completedOn
   }
@@ -51,8 +53,9 @@ export function reorder(board: Board, move: Move): Board {
   const target = projects.find(p => p.id === move.destinationId)
   const task = source.tasks.find(t => t.id === move.taskId)
   if (!target || !task) return board
-  const group = taskGroup(task)
-  const peers = target.tasks.filter(t => taskGroup(t) === group)
+  const today = dayKey(new Date(), board.timeZone)
+  const group = taskGroup(task, today)
+  const peers = target.tasks.filter(t => taskGroup(t, today) === group)
   if (source === target && peers[move.slot] === task) return board
   const others = peers.filter(t => t !== task)
   if (move.slot > others.length) return board

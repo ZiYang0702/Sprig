@@ -1,5 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState, useCallback} from 'react'
 import {createRoot} from 'react-dom/client'
+import {flushSync} from 'react-dom'
+import {dayKey} from './calendar'
 import {Minus, Pin, Plus, Check, Columns2, Rows2} from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import {beginDrag} from './drag'
@@ -9,8 +11,11 @@ import {EditDialog} from './Editor'
 import {s} from './styles'
 import {send, update, type Settings, type Editor, type Board, type Project, type Task, type Flag} from './model'
 
-function BoardView({board:initial, pinned:fixed}: Settings) {
+function BoardView({board:initial, pinned:fixed, revision:initialRevision}: Settings) {
   const [board, setBoard] = useState(initial)
+  const revision = useRef(initialRevision)
+  const writing = useRef(false)
+  const [today, setToday] = useState(() => dayKey(new Date(), initial.timeZone))
   const [pinned, setPinned] = useState(fixed)
   const [editor, setEditor] = useState<Editor|null>(null)
   const [busy, setBusy] = useState(false)
@@ -23,6 +28,39 @@ function BoardView({board:initial, pinned:fixed}: Settings) {
   const edit = useCallback((next: Editor|null) => {setError(''); setEditor(next)}, [])
 
   const editing = !!editor
+  useLayoutEffect(() => {
+    const refresh = () => setToday(dayKey(new Date(), board.timeZone))
+    refresh()
+    const timer = window.setInterval(refresh, 30_000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [board.timeZone])
+
+  // Native asks for a short exclusive edit before committing a command batch.
+  useLayoutEffect(() => {
+    window.sprigBeginUpdate = () => {
+      if (writing.current || editing || document.querySelector('dialog[open], input, textarea, [data-sorting], main :active')) return false
+      writing.current = true
+      document.body.inert = true
+      return true
+    }
+    window.sprigEndUpdate = next => {
+      try {
+        if (next) {
+          revision.current = next.revision
+          flushSync(() => { setBoard(next.board); setError('') })
+        }
+      } finally {
+        document.body.inert = false
+        writing.current = false
+      }
+    }
+  }, [editing])
   useLayoutEffect(() => {
     send({action:'editing', active:editing}).catch(err => setError(String(err)))
   }, [editing])
@@ -56,19 +94,20 @@ function BoardView({board:initial, pinned:fixed}: Settings) {
   }, [projects.length, vertical])
 
   async function save(next: Board) {
-    if (busy) return
+    if (writing.current || busy) return
+    writing.current = true
     setBusy(true)
     setError('')
     try {
-      await send({action:'save', board:next})
+      revision.current = await send({action:'save', board:next, revision:revision.current})
       setBoard(next)
       if (editor) edit(null)
     } catch (err) { setError(String(err)) }
-    finally { setBusy(false) }
+    finally { writing.current = false; setBusy(false) }
   }
   function toggle(project: Project, task: Task, flag: Flag) {
     save({...board, projects:projects.map(p => p.id !== project.id ? p :
-      {...p, tasks:toggleTask(p.tasks, task.id, flag)})})
+      {...p, tasks:toggleTask(p.tasks, task.id, flag, new Date(), board.timeZone)})})
   }
   async function pin() {
     try {
@@ -112,7 +151,7 @@ function BoardView({board:initial, pinned:fixed}: Settings) {
           if (next !== board) save(next)
         })
       }}>
-      {projects.map(p => <Column key={p.id} project={p} vertical={vertical} edit={edit} toggle={toggle}
+      {projects.map(p => <Column key={p.id} project={p} vertical={vertical} edit={edit} toggle={toggle} today={today}
         rename={(project, title) => save(update(board, {kind:'project', project}, {title, note:''}))}/>)}
     </main>}
     {editor && <EditDialog editor={editor} change={edit} error={error} busy={busy}
