@@ -31,10 +31,11 @@ export const s = stylex.create({
     borderRadius:20, backgroundColor:'rgba(255,255,255,.74)',
     boxShadow:'0 2px 5px rgba(0,0,0,.055), inset 0 0 0 1px rgba(255,255,255,.82)'
   },
-  stackedColumn: {flexBasis:'auto', flexGrow:0, minWidth:0, width:'100%'},
+  stackedColumn: {flexBasis:'auto', flexGrow:0, minWidth:0, width:'100%', overflow:'visible'},
   stackedList: {overflowY:'visible', flexShrink:0},
-  stackedBoard: {flexDirection:'column', overflowX:'hidden', overflowY:'auto'},
-  head: {display:'flex', alignItems:'center', gap:7, padding:'14px 12px 11px 17px'},
+  stackedBoard: {flexDirection:'column', overflowX:'hidden', overflowY:'auto', scrollPaddingTop:55},
+  head: {display:'flex', flexShrink:0, alignItems:'center', gap:7, padding:'14px 12px 11px 17px'},
+  stackedHead: {position:'sticky', top:0, zIndex:1, backgroundColor:'#fdfdfd', borderRadius:'20px 20px 0 0'},
   projectName: {flexGrow:1, minWidth:0, fontSize:16, fontWeight:620, lineHeight:'30px'},
   nameButton: {
     display:'block', width:'100%', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap',
@@ -46,7 +47,12 @@ export const s = stylex.create({
     padding:'0 7px', height:26, borderRadius:14,
     backgroundColor:{default:'transparent', ':hover':'var(--hover)'}
   },
-  list: {overflowY:'auto', minHeight:0, padding:'0 7px', overscrollBehaviorY:'contain'},
+  list: {overflowY:'auto', minHeight:0, padding:'0 7px 9px', overscrollBehaviorY:'contain'},
+  history: {
+    width:'100%', height:34, padding:'0 12px 0 10px', justifyContent:'flex-start', fontWeight:550,
+    backgroundColor:{default:'transparent', ':hover':'var(--hover)'}
+  },
+  historyCount: {marginLeft:'auto'},
   task: {
     position:'relative', display:'flex', alignItems:'flex-start', borderRadius:11,
     backgroundColor:{default:'transparent', ':hover':'var(--hover)', ':focus-within':'var(--hover)'}
@@ -76,9 +82,8 @@ export const s = stylex.create({
   star: {color:'var(--accent)'},
   active: {color:'var(--accent)'},
   add: {
-    margin:'5px 8px 9px', justifyContent:'flex-start', padding:'0 9px', gap:9,
-    height:36, color:'var(--accent-ink)', fontSize:13, fontWeight:520, borderRadius:12,
-    backgroundColor:{default:'transparent', ':hover':'var(--accent-wash)'}
+    width:28, height:28, color:'var(--accent-ink)', borderRadius:14,
+    backgroundColor:{default:'var(--accent-wash)', ':hover':'rgba(252,184,39,.28)'}
   },
   boardWarning: {padding:'0 21px 8px', fontSize:12},
   empty: {display:'flex', flexDirection:'column', flexGrow:1, justifyContent:'center', alignItems:'center', gap:9, paddingBottom:23},

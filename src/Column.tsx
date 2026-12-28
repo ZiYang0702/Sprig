@@ -1,6 +1,8 @@
 import * as stylex from '@stylexjs/stylex'
-import {Check, Pin, Plus, Star} from 'lucide-react'
-import {memo, useRef, useState, useLayoutEffect} from 'react'
+import {Check, ChevronDown, ChevronRight, Pin, Plus, Star} from 'lucide-react'
+import {memo, useRef, useState, useLayoutEffect, type ReactNode} from 'react'
+import {dayKey} from './calendar'
+import {splitHistory} from './history'
 import {displayOrder, taskGroup} from './reorder'
 import type {Editor, Flag, Project, Task} from './model'
 import {Formatted} from './Formatted'
@@ -8,6 +10,7 @@ import {s} from './styles'
 
 type Props = {
   vertical: boolean
+  today?: string
   project: Project
   edit: (editor: Editor) => void
   toggle: (project: Project, task: Task, flag: Flag) => void
@@ -41,11 +44,12 @@ function ProjectName({project, rename}: Pick<Props, 'project' | 'rename'>) {
   </h2>
 }
 
-function TaskRow({project, task, edit, toggle}: Omit<Props, 'rename' | 'vertical'> & {task: Task}) {
+function TaskRow({project, task, edit, toggle, today}: Pick<Props, 'project' | 'edit' | 'toggle'> & {task: Task; today: string}) {
   const star = task.starred ? '取消星标' : '加星标'
   const pin = task.pinned ? '取消置顶' : '置顶'
   const completedOn = task.done ? task.completedOn : undefined
-  return <article data-task={task.id} data-task-group={taskGroup(task)} {...stylex.props(s.task)}>
+  return <article data-task={task.id} data-task-group={taskGroup(task, today)}
+    data-history-date={task.done ? completedOn ?? '' : undefined} {...stylex.props(s.task)}>
     <button {...stylex.props(s.check)} role="checkbox" aria-checked={task.done}
       aria-label={(task.done ? '恢复 ' : '完成 ')+task.title} onClick={() => toggle(project, task, 'done')}>
       <span {...stylex.props(s.circle, task.done && s.checked)}>
@@ -73,10 +77,27 @@ function TaskRow({project, task, edit, toggle}: Omit<Props, 'rename' | 'vertical
   </article>
 }
 
-export const Column = memo(function Column({project, edit, toggle, rename, vertical}: Props) {
+function HistoryDay({date, tasks, isToday, today, name, row}: {
+  date: string; tasks: Task[]; isToday: boolean; today: string; name: string; row: (task: Task) => ReactNode
+}) {
+  const [expanded, setExpanded] = useState(isToday)
+  const label = isToday ? '今天 · '+date : date || '未记录日期'
+  const Chevron = expanded ? ChevronDown : ChevronRight
+  return <>
+    <button {...stylex.props(s.numbers, s.history)} data-history-date={date} data-task-group={taskGroup(tasks[0], today)}
+      aria-expanded={expanded} aria-label={name+' 的已完成 · '+label} onClick={() => setExpanded(!expanded)}>
+      <Chevron size={14} aria-hidden="true"/>{label}<span {...stylex.props(s.historyCount)}>{tasks.length}</span>
+    </button>
+    {expanded && tasks.map(row)}
+  </>
+}
+
+export const Column = memo(function Column({project, edit, toggle, rename, vertical, today = dayKey(new Date())}: Props) {
   const {name, tasks} = project
-  const done = tasks.filter(t => t.done).length
-  const ordered = displayOrder(tasks)
+  const ordered = displayOrder(tasks, today)
+  const {pending, history} = splitHistory(ordered, today)
+  const done = tasks.length - pending.length
+  const row = (task: Task) => <TaskRow key={task.id} project={project} task={task} edit={edit} toggle={toggle} today={today}/>
   const list = useRef<HTMLDivElement>(null)
   const previous = useRef(tasks)
   useLayoutEffect(() => {
@@ -86,14 +107,20 @@ export const Column = memo(function Column({project, edit, toggle, rename, verti
       return !prior || (t.pinned && !prior.pinned) || (!t.done && prior.done)
     })
     if (revealed && list.current) {
-      list.current.children[ordered.indexOf(revealed)]?.scrollIntoView({block:'nearest', inline:'nearest'})
+      let item = list.current.querySelector(`[data-task="${CSS.escape(revealed.id)}"]`)
+      if (!item && revealed.done) {
+        item = list.current.querySelector(`button[data-history-date="${CSS.escape(revealed.completedOn ?? '')}"]`)
+      }
+      item?.scrollIntoView({block:'nearest', inline:'nearest'})
     }
     previous.current = tasks
   }, [tasks])
 
   return <section data-project={project.id} {...stylex.props(s.column,vertical && s.stackedColumn)} aria-label={name}>
-    <div data-project-head {...stylex.props(s.head)}>
+    <div data-project-head {...stylex.props(s.head,vertical && s.stackedHead)}>
       <ProjectName project={project} rename={rename}/>
+      <button {...stylex.props(s.add)} aria-label={'添加待办到 '+name} title="添加待办"
+        onClick={() => edit({kind:'task', project})}><Plus size={18}/></button>
       <button {...stylex.props(s.numbers, s.count)} title="编辑项目" aria-label={'编辑项目 '+name}
         onClick={() => edit({kind:'project', project})}>
         <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" strokeWidth="2">
@@ -105,9 +132,8 @@ export const Column = memo(function Column({project, edit, toggle, rename, verti
       </button>
     </div>
     <div data-task-list ref={list} {...stylex.props(s.list,vertical && s.stackedList)} aria-label={name+' 的待办'}>
-      {ordered.map(task => <TaskRow key={task.id} project={project} task={task} edit={edit} toggle={toggle}/>)}
+      {pending.map(row)}
+      {history.map(day => <HistoryDay key={today+'/'+day.date} {...day} today={today} name={name} row={row}/>)}
     </div>
-    <button {...stylex.props(s.add)} aria-label={'添加待办到 '+name}
-      onClick={() => edit({kind:'task', project})}><Plus size={17}/>添加待办</button>
   </section>
 })

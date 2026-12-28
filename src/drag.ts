@@ -1,5 +1,5 @@
 import type {PointerEvent as ReactPointerEvent} from 'react'
-import {compareTaskGroups, type Move} from './reorder'
+import {compareTaskGroups, type Move} from './reorder.ts'
 
 type Point = {x: number; y: number}
 
@@ -34,6 +34,20 @@ function overlay(className: string) {
   return element
 }
 
+export function taskDropSlot(source: HTMLElement, rows: HTMLElement[], point: Point) {
+  const group = source.dataset.taskGroup!
+  // A collapsed day hides both pin groups. Visible rows alone cannot tell us an insertion slot.
+  const date = source.dataset.historyDate
+  const header = date === undefined ? undefined : rows.find(row => !row.dataset.task && row.dataset.historyDate === date)
+  if (header?.getAttribute('aria-expanded') === 'false') return
+  const peers = rows.filter(row => row.dataset.task && row.dataset.taskGroup === group)
+  const slot = slotAt(peers, point, false)
+  const nextGroup = rows.find(row => row !== header && compareTaskGroups(group, row.dataset.taskGroup!) < 0)
+  const y = (peers[slot] ?? nextGroup)?.getBoundingClientRect().top ??
+    (peers[slot - 1] ?? rows.at(-1))?.getBoundingClientRect().bottom
+  return {slot, y}
+}
+
 function placement(board: HTMLElement, source: HTMLElement, point: Point, line: HTMLElement, scrolling: boolean) {
   const horizontal = board.dataset.layout === 'horizontal'
   const bounds = board.getBoundingClientRect()
@@ -64,22 +78,23 @@ function placement(board: HTMLElement, source: HTMLElement, point: Point, line: 
   }) ?? columns[columns.length - 1]
   const list = target.querySelector<HTMLElement>('[data-task-list]')!
   if (scrolling && horizontal) moved = autoScroll(list, point, false) || moved
-  const group = source.dataset.taskGroup!
-  const rows = Array.from(list.querySelectorAll<HTMLElement>('article[data-task-group]')).filter(row => row !== source)
-  const peers = rows.filter(row => row.dataset.taskGroup === group)
-  const peerSlot = slotAt(peers, point, false)
+  const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-task-group]')).filter(row => row !== source)
+  const drop = taskDropSlot(source, rows, point)
+  if (!drop) {
+    line.hidden = true
+    return {moved}
+  }
   const rect = list.getBoundingClientRect()
-  const nextGroup = rows.find(row => compareTaskGroups(group, row.dataset.taskGroup!) < 0)
-  const y = (peers[peerSlot] ?? nextGroup)?.getBoundingClientRect().top ??
-    (peers[peerSlot - 1] ?? rows.at(-1))?.getBoundingClientRect().bottom ?? rect.top
-  const top = Math.max(bounds.top + 2, rect.top)
+  const y = drop.y ?? rect.top
+  const top = horizontal ? Math.max(bounds.top + 2, rect.top) :
+    target.querySelector<HTMLElement>('[data-project-head]')!.getBoundingClientRect().bottom
   const bottom = Math.min(bounds.bottom - 2, rect.bottom)
   const x = Math.max(bounds.left + 6, rect.left + 13)
   const end = Math.min(bounds.right - 6, rect.right - 13)
   line.hidden = bottom < top || end <= x
   drawLine(line, x, Math.max(top, Math.min(bottom, y)) - 1, end - x, 3)
   return {
-    move:{kind:'task', projectId, taskId:source.dataset.task, destinationId:target.dataset.project!, slot:peerSlot} as const,
+    move:{kind:'task', projectId, taskId:source.dataset.task, destinationId:target.dataset.project!, slot:drop.slot} as const,
     target, moved
   }
 }
