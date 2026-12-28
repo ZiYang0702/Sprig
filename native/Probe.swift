@@ -101,6 +101,37 @@ private final class PanelProbe {
         case "shot":
             try await snapshot("panel.png")
             return true
+        case "drag":
+            // Deliver only to this probe's WebKit view. Never post desktop events.
+            let coords = args.compactMap(Double.init)
+            guard coords.count == 4 else { throw CocoaError(.coderInvalidValue) }
+            let start = NSPoint(x: coords[0], y: coords[1])
+            let end = NSPoint(x: coords[2], y: coords[3])
+            guard web.bounds.contains(start), web.bounds.contains(end),
+                  let target = web.hitTest(web.convert(start, to: web.superview)) else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            for i in 0...9 {
+                let t = min(1, CGFloat(i) / 8)
+                let point = NSPoint(x: start.x + (end.x-start.x)*t, y: start.y + (end.y-start.y)*t)
+                let type: NSEvent.EventType = i == 0 ? .leftMouseDown : i == 9 ? .leftMouseUp : .leftMouseDragged
+                guard let event = NSEvent.mouseEvent(with: type, location: web.convert(point, to: nil),
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: i, clickCount: 1, pressure: 1)
+                    else { throw CocoaError(.coderInvalidValue) }
+                switch type {
+                case .leftMouseDown: target.mouseDown(with: event)
+                case .leftMouseUp: target.mouseUp(with: event)
+                default: target.mouseDragged(with: event)
+                }
+                try await Task.sleep(nanoseconds: 40_000_000)
+            }
+            try await Task.sleep(nanoseconds: 180_000_000)
+            return true
+        case "compact":
+            window.setContentSize(NSSize(width: 420, height: 340))
+            try await Task.sleep(nanoseconds: 180_000_000)
+            return true
         case "show":
             showPanel()
             return true
@@ -197,6 +228,7 @@ private final class PanelProbe {
               }))
             } : null;
             return {labels:targets.map(el=>el.getAttribute('aria-label')),text:document.body.innerText,
+              visibleLabels:targets.filter(isVisible).map(el=>el.getAttribute('aria-label')),
               dialogText:scope===document ? null : scope.innerText,
               footer:!!document.querySelector('footer'),
               toolbar:Array.from(document.querySelectorAll('header button[aria-label]'))
