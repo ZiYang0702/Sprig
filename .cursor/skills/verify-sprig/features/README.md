@@ -8,4 +8,6 @@
 - [完成与进度](progress.md) 覆盖完成日期、分组顺序、恢复和重启。
 - [面板](panel.md) 覆盖纯文字标题、显隐、固定与系统级入口。
 
+运行 `python3 scripts/check-layout.py` 可在 420 × 340 的验证窗口中检查跟进、回顾、应用内拖放和重启后的顺序。脚本只向自己的 WebKit 视图发送事件。真实系统鼠标拖动和边缘缩放仍由 `scripts/check-drag` 与 `scripts/check-window` 覆盖。
+
 验证长列表、跟进与本地批量命令时，构建验证版后运行 `python3 scripts/check-batch.py`。该行程创建独立示例项目，通过界面与 CLI 检查输入保护、历史展开、跟进恢复、周回顾、工作时区、两种排列滚动到底后的加号、撤销保护及离线补录。取证见该次输出目录下的 `batch.log`、`control.log` 和截图。使用 `ctl choose 工作时区 Asia/Shanghai` 可以在「回顾」中切换时区。

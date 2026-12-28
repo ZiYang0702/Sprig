@@ -77,6 +77,7 @@ npm run package
 npm run verify:build
 npm test
 python3 scripts/check-batch.py
+python3 scripts/check-layout.py
 scripts/check-window
 scripts/check-rendering
 scripts/check-drag
