@@ -11,6 +11,7 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
     private var panel: SprigPanel?
     private var pageURL: URL?
     private var store: BoardStore?
+    private var commands: CommandTransport?
     private var pinned = false
     private var needsBoardReload = true
     #if VERIFY
@@ -20,6 +21,9 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
     #endif
 
     static func main() {
+        if CommandLine.arguments.dropFirst().first == "--cli" {
+            CommandTransport.runCLI(directory: dataDirectory)
+        }
         let application = NSApplication.shared
         let delegate = SprigApp()
         application.setActivationPolicy(.accessory)
@@ -29,7 +33,16 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
-            store = try BoardStore(directory: Self.dataDirectory())
+            let directory = try Self.dataDirectory()
+            store = try BoardStore(directory: directory)
+            do {
+                commands = try CommandTransport(directory: directory) { [weak self] data, deadline in
+                    guard let self else { throw CommandFailure.unavailable }
+                    return try await self.handleCommand(data, deadline: deadline)
+                }
+            } catch {
+                NSLog("无法启动本地命令接口 %@", error.localizedDescription)
+            }
         } catch BoardStoreError.alreadyRunning {
             NSApp.terminate(nil)
             return
@@ -84,6 +97,7 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        commands = nil
         hotKey.disable()
     }
 
@@ -253,6 +267,48 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
         decisionHandler(allowed ? .allow : .cancel)
     }
 
+    private func boardState(_ board: Board) throws -> [String: Any] {
+        let data = try JSONEncoder().encode(board)
+        return ["board": try JSONSerialization.jsonObject(with: data),
+                "revision": try BoardCommands.revision(board)]
+    }
+
+    private func handleCommand(_ request: Data, deadline: DispatchTime) async throws -> Data {
+        guard let store else { throw CommandFailure.unavailable }
+        let object = try? JSONSerialization.jsonObject(with: request) as? [String: Any]
+        let action = object?["action"] as? String
+        guard action == "apply" || action == "undo" else {
+            return try BoardCommands.run(request, store: store)
+        }
+        // A terminated web process has no live draft. Its next load reads the new board.
+        if needsBoardReload { return try BoardCommands.run(request, store: store) }
+        guard let webView = panel?.webView,
+              let allowed = try? await webView.evaluateJavaScript("window.sprigBeginUpdate()") as? Bool,
+              allowed else { throw CommandFailure.busy }
+
+        let result: Data
+        do {
+            guard DispatchTime.now() < deadline else { throw CommandFailure.timeout }
+            result = try BoardCommands.run(request, store: store)
+        } catch {
+            do {
+                _ = try await webView.evaluateJavaScript("window.sprigEndUpdate(null)")
+            } catch {
+                loadBoard(in: webView)
+            }
+            throw error
+        }
+        do {
+            let state = try boardState(store.load())
+            _ = try await webView.callAsyncJavaScript("window.sprigEndUpdate(state)",
+                                                      arguments: ["state": state], contentWorld: .page)
+        } catch {
+            // The disk commit succeeded. Refresh the locked view without repeating the write.
+            loadBoard(in: webView)
+        }
+        return result
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.standardizedFileURL == pageURL,
@@ -266,17 +322,23 @@ final class SprigApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
             #endif
             switch action {
             case "load":
-                let data = try JSONEncoder().encode(store.load())
-                let board = try JSONSerialization.jsonObject(with: data)
-                replyHandler(["board": board, "pinned": pinned], nil)
+                var state = try boardState(store.load())
+                state["pinned"] = pinned
+                replyHandler(state, nil)
             case "save":
                 guard let value = body["board"], JSONSerialization.isValidJSONObject(value),
                       let data = try? JSONSerialization.data(withJSONObject: value),
                       let board = try? JSONDecoder().decode(Board.self, from: data) else {
                     throw BoardStoreError.badBoard
                 }
+                guard let revision = body["revision"] as? String,
+                      revision == (try BoardCommands.revision(store.load())) else {
+                    replyHandler(nil, "任务已更新，请重新载入看板后再试。")
+                    return
+                }
+                let nextRevision = try BoardCommands.revision(board)
                 try store.save(board)
-                replyHandler(true, nil)
+                replyHandler(nextRevision, nil)
             case "pin":
                 guard let value = body["pinned"] as? Bool else {
                     replyHandler(nil, "固定状态格式不正确。")

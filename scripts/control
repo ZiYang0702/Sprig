@@ -87,7 +87,7 @@ def execute():
                     for frame in entry.glob('[0-9]' * 6 + '.png'):
                         frame.unlink()
                     entry.rmdir()
-                elif entry.name in {'.sprig.lock','board.json','board.json.bak','panel.png',
+                elif entry.name in {'.sprig.lock','.sprig.batch','board.json','board.json.bak','panel.png',
                                    'command','sending','capture-error'} or re.fullmatch('[a-f0-9-]{36}', entry.name):
                     entry.unlink()
             owner.unlink()
