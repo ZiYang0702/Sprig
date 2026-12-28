@@ -178,6 +178,11 @@ private final class PanelProbe {
               return null;
             };
             const board=document.querySelector('main[aria-label="项目看板"]');
+            function isVisible(button) {
+              const rect=button.getBoundingClientRect();
+              const hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+              return !!hit && button.contains(hit);
+            }
             const dragGeometry=action==='inspect' && board ? {
               layout:board.getAttribute('data-layout'), viewport:[innerWidth,innerHeight],
               board:geometry(board), dialog:scope!==document,
@@ -206,6 +211,8 @@ private final class PanelProbe {
               ready:!!document.querySelector('main'),title:document.title,
               heading:{text:heading?.innerText ?? '',graphic:!!(heading?.querySelector(graphic) ||
                 previous?.matches(graphic) || previous?.querySelector(graphic))},projects,dragGeometry,
+              addVisible:Array.from(document.querySelectorAll('[data-project-head] [aria-label^="添加待办到 "]')).map(isVisible),
+              focus:document.activeElement?.getAttribute('aria-label'),
               fields:targets.filter(el=>el.matches('input,textarea')).map(el=>el.value)};
         }
         const matches = targets.filter(el=>el.getAttribute('aria-label')===args[0]);
