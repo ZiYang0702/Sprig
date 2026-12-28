@@ -38,7 +38,9 @@ export function taskDropSlot(source: HTMLElement, rows: HTMLElement[], point: Po
   const group = source.dataset.taskGroup!
   // A collapsed day hides both pin groups. Visible rows alone cannot tell us an insertion slot.
   const date = source.dataset.historyDate
-  const header = date === undefined ? undefined : rows.find(row => !row.dataset.task && row.dataset.historyDate === date)
+  const header = source.dataset.waiting !== undefined
+    ? rows.find(row => !row.dataset.task && row.dataset.waiting !== undefined)
+    : date === undefined ? undefined : rows.find(row => !row.dataset.task && row.dataset.historyDate === date)
   if (header?.getAttribute('aria-expanded') === 'false') return
   const peers = rows.filter(row => row.dataset.task && row.dataset.taskGroup === group)
   const slot = slotAt(peers, point, false)

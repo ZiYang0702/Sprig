@@ -54,7 +54,7 @@ function TaskRow({project, task, edit, toggle, today}: Pick<Props, 'project' | '
   const completedOn = task.done ? task.completedOn : undefined
   const followUpOn = !task.done && task.followUpOn && task.followUpOn > today ? task.followUpOn : undefined
   const dated = !!(completedOn || followUpOn)
-  return <article data-task={task.id} data-task-group={taskGroup(task, today)}
+  return <article data-task={task.id} data-waiting={followUpOn ? '' : undefined} data-task-group={taskGroup(task, today)}
     data-history-date={task.done ? completedOn ?? '' : undefined} {...stylex.props(s.task)}>
     <button {...stylex.props(s.check)} role="checkbox" aria-checked={task.done}
       aria-label={(task.done ? '恢复 ' : '完成 ')+task.title} onClick={() => toggle(project, task, 'done')}>
@@ -149,7 +149,7 @@ export const Column = memo(function Column({project, edit, toggle, rename, verti
     <div data-task-list ref={list} {...stylex.props(s.list,vertical && s.stackedList)} aria-label={name+' 的待办'}>
       {current.map(row)}
       {waiting.length > 0 && <div role="group" aria-label={name+' 的等待跟进'}>
-        <div {...stylex.props(s.numbers, s.row, s.waiting)}>
+        <div data-waiting data-task-group={taskGroup(waiting[0], today)} {...stylex.props(s.numbers, s.row, s.waiting)}>
           <CalendarClock size={14} aria-hidden="true"/>等待跟进<span {...stylex.props(s.historyCount)}>{waiting.length}</span>
         </div>
         {waiting.map(row)}
